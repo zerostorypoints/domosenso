@@ -1,6 +1,7 @@
 // One source for how to start, shared by get-started, the markdown pages and llms.txt.
 // installCommands must equal README.md "Start in 10 minutes" (install.test.ts).
 export const installCommands='git clone https://github.com/zerostorypoints/domosenso.git\ncd domosenso\nuv sync\nuv run domosenso start';
+export const hookReview='In Codex, trusting a project still leaves its hooks awaiting approval. On Mac, open Settings → Hooks → From Projects. Review the commands for SessionStart and PreToolUse and choose Trust for each one you accept. In Codex CLI or Claude Code, open /hooks to check the project commands.';
 export const starterPrompt='Use the onboard-home skill. Check for an existing home project first. Ask what I want to do, inspect my available setup and preserve local changes. If this is a new home, prepare a separate private project. Stop at the deployment plan so I can review it before any live changes.';
 export const noHomeAssistant=[
  'No Home Assistant yet? The onboard-home skill can install Home Assistant Container with you from the home template\'s compose.yaml, then continue as above.',

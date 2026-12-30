@@ -105,6 +105,13 @@ or intercept arbitrary shell writes. Never substitute a latest record for this s
 
 ## Activate and verify on each machine
 
+Start with [the client approval steps](HOME_ONBOARDING.md#review-project-hooks).
+For a parent folder, check that a fresh session receives the discovery and planning
+message. Ask for one structured write to an absent `.domosenso-guard-probe` in that
+folder. Expect a PreToolUse refusal mentioning the parent workspace and no file.
+A shell command or a generic permissions error cannot confirm the hook. Check each
+selected worktree separately using the procedure below.
+
 Repository files cannot silently grant trust on Piotr's or Łukasz's computer. Complete this once
 per clone/client, and repeat when the client requests trust for changed hooks:
 
