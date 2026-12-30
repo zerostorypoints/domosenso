@@ -18,6 +18,7 @@ from domosenso_cli.errors import DomosensoError
 from domosenso_cli.report import Reporter
 
 COMMANDS: dict[str, str | None] = {
+    "start": "domosenso_cli.start",
     "homes": "domosenso_cli.onboarding",
     "init": "domosenso_cli.cmd_home:init",
     "add": "domosenso_cli.cmd_home:add",
@@ -48,6 +49,7 @@ COMMANDS: dict[str, str | None] = {
 }
 
 SUMMARIES = {
+    "start": "open a catalog or home task in Codex or Claude Code",
     "graph": "trace data sources, consumers and possible effects without changing HA",
     "inspect": "inspect an offline HA installation or compare two configurations",
     "homes": "list private home declarations in one workspace",

@@ -21,7 +21,7 @@ export default function Page() {
         <section><span className="step-number">01 / PREPARE</span><h2>Open the framework with your agent.</h2>
           <p>For a first visit, clone the catalog with its tags. The launcher prepares a separate Git worktree. Review project permissions when prompted.</p>
           <Code>{installCommands}</Code>
-          <p>In Claude Code, run <code>/onboard-home</code>. For Codex, replace <code>claude</code> with <code>codex</code> in the last command. Try the prompt below.</p>
+          <p>Choose Codex or Claude Code and review the project hooks. The agent starts with the onboarding skill. Try the prompt below.</p>
           <div className="starter-prompt"><p className="eyebrow">PASTE INTO YOUR CODING AGENT</p>
             <blockquote aria-label="Starter prompt">{starterPrompt}</blockquote>
             <p>The conversation happens in your agent. There is no AI chat or connection to your installation on this website.</p>
