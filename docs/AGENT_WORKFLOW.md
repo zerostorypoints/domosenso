@@ -78,6 +78,31 @@ same behavior by updating to the shared workflow and reviewing/trusting the chan
 This does not silently install hooks into an existing home: its home-workflow installer continues
 to preserve custom client settings. Integrate these hooks there only through reviewed setup.
 
+## Local project hooks
+
+For onboarding, run [domosenso start](HOME_ONBOARDING.md#start-with-a-trusted-catalog).
+For setup alone from a trusted catalog run `uv run domosenso --home <directory> start --setup-hooks`.
+Use a named home worktree or a private parent directory. Review the paths and accept or
+decline. The installer copies the guard to `.ai/agent_workspace.py`, enables project hooks
+in `.codex/config.toml` and adds SessionStart and PreToolUse entries to
+`.codex/hooks.json` and `.claude/settings.json`. Review conflicting settings manually.
+Repeat setup to check the same files. No global or client trust setting is installed.
+For a home, review and integrate project changes through its own workflow before relying
+on them in a different checkout.
+
+Parent hooks allow discovery and planning and refuse intercepted edits, even after a
+directory change. They use the local guard's absolute path. Keep these files private.
+To undo setup remove only the added hook groups and guard, and revert only the added configuration.
+Remove a new file only if still unchanged. Review the diff first. Repeat setup after moving
+a parent or when updating the guard, reconciling local changes before replacing any file.
+
+SessionStart lists the available client skills and fingerprints guidance in this worktree.
+A structured Edit, Write, MultiEdit or apply_patch must match this client's session,
+worktree, branch and HEAD. Resume after a revision change. When an edit introduces new
+applicable instructions or their contents change, the guard refuses once and lists the
+guidance. Read the applicable files and retry. This does not establish comprehension
+or intercept arbitrary shell writes. Never substitute a latest record for this session.
+
 ## Activate and verify on each machine
 
 Repository files cannot silently grant trust on Piotr's or Łukasz's computer. Complete this once
@@ -121,7 +146,11 @@ bypass hook trust. Do not run another implementation client in a worktree alread
    the same command must run. Native workspace setup and a detached branch bootstrap are allowed.
    This is the client activation test; a direct Python test alone does not prove the client loaded
    its hooks. If it fails, stop task work and diagnose setup.
-5. Resume or compact the prepared session: SessionStart should again report its actual path and
+5. In a disposable linked worktree with no existing `.domosenso-guard-probe`, ask for
+   a structured write to that filename. Verify a visible `Guard probe denied` response and
+   no file. A missing hook, shell attempt, other error or unrelated denial is inconclusive.
+   Verify the current session's startup separately in each client.
+6. Resume or compact the prepared session: SessionStart should again report its actual path and
    branch. Keep proof of activation locally; do not put local credentials or household paths in PRs.
 
 Repository tests exercise real temporary Git repositories, the JSON hook protocol, a fake agent

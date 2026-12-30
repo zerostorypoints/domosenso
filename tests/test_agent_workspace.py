@@ -269,3 +269,70 @@ def test_existing_latest_symlink_blocks_writes_before_session_record(repo, tmp_p
     assert 'not saved' in out['hookSpecificOutput']['additionalContext']
     assert set(data.glob('session-*.json')) == before
     assert outside.read_text() == 'keep'
+
+
+@pytest.mark.parametrize('client', ['codex', 'claude'])
+def test_edit_needs_this_clients_current_context(repo, client):
+    primary, work = repo
+    skill = work / '.ai/skills/repair'
+    skill.mkdir(parents=True)
+    (skill / 'SKILL.md').write_text('---\nname: repair\ndescription: Check the fixtures\n---\nSECRET')
+    links = work / ('.agents' if client == 'codex' else '.claude') / 'skills'
+    links.mkdir(parents=True, exist_ok=True)
+    (links / 'repair').symlink_to('../../.ai/skills/repair')
+    folder = work / 'part'
+    folder.mkdir()
+    target = folder / 'keep'
+    target.write_text('unchanged')
+
+    def edit(path, session='one'):
+        payload = dict(cwd=str(work), session_id=session, hook_event_name='PreToolUse',
+                       tool_name='apply_patch' if client == 'codex' else 'Write',
+                       tool_input={'input': f'*** Begin Patch\n*** Update File: {path}\n*** End Patch'}
+                       if client == 'codex' else {'file_path': str(path)})
+        config = '.codex/hooks.json' if client == 'codex' else '.claude/settings.json'
+        command = json.loads((work / config).read_text())['hooks']['PreToolUse'][0]['hooks'][0]['command']
+        result = subprocess.run(command, cwd=work, shell=True, input=json.dumps(payload),
+                                text=True, capture_output=True, check=True)
+        return json.loads(result.stdout).get('hookSpecificOutput', {}).get('permissionDecisionReason', '')
+
+    session_record(work, 'claude' if client == 'codex' else 'codex', 'one')
+    assert 'SessionStart' in edit(target)
+    context = session_record(work, client, 'one')['hookSpecificOutput']['additionalContext']
+    assert 'repair' in context and 'Check the fixtures' in context and 'SECRET' not in context
+    assert 'SessionStart' in edit(target, 'other')
+    assert not edit(target)
+    rules = folder / 'CLAUDE.md'
+    rules.write_text('SECRET')
+    assert 'part/CLAUDE.md' in edit(target)
+    assert not edit(target)
+    rules.write_text('changed')
+    assert 'part/CLAUDE.md' in edit(target)
+    assert not edit(target)
+    rules.unlink()
+    assert edit(target)
+    assert not edit(target)
+    (work / 'AGENTS.md').write_text('changed')
+    assert 'AGENTS.md' in edit(target)
+    assert not edit(target)
+    assert edit(primary / 'outside')
+    assert 'probe' in edit(work / '.domosenso-guard-probe')
+    git(work, 'switch', '-c', 'task/two')
+    assert 'resume' in edit(target)
+    session_record(work, client, 'one', 'resume')
+    assert not edit(target)
+    git(work, 'commit', '--allow-empty', '-m', 'new head')
+    assert 'resume' in edit(target)
+    assert target.read_text() == 'unchanged'
+
+
+def test_patch_moves_and_nested_repositories_cannot_escape(repo):
+    primary, work = repo
+    session_record(work)
+    child = work / 'child'
+    child.mkdir()
+    git(child, 'init')
+    for path in (primary / 'out', child / 'file', work / '.git'):
+        patch = f'*** Begin Patch\n*** Update File: x\n*** Move to: {path}\n*** End Patch'
+        assert hook(work, name='apply_patch', arguments=patch)['hookSpecificOutput']['permissionDecision'] == 'deny'
+    assert hook(work, name='apply_patch', arguments='unknown')['hookSpecificOutput']['permissionDecision'] == 'deny'

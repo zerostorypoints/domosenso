@@ -70,10 +70,11 @@ prerequisites installed and your local Git identity configured:
 git clone https://github.com/zerostorypoints/domosenso.git
 cd domosenso
 uv sync
-python3 tools/agent-session.py claude home-setup
+uv run domosenso start
 ```
 
-Use `codex` in place of `claude` for Codex. Review the project hooks when prompted.
+Choose an installed client and review the proposed worktree and project hooks.
+For a [returning home or a workspace](docs/HOME_ONBOARDING.md), use the same command with the trusted catalog.
 In an existing trusted worktree, ask in your own language or use `/onboard-home`.
 Keep your private home outside the public catalog. GitHub CLI login is optional for private hosting.
 

@@ -8,6 +8,10 @@ description: Use when someone wants to set up or resume a home, adopt an existin
 Use [Home onboarding and management](../../../docs/HOME_ONBOARDING.md) for SPEC-120.
 Build on SPEC-009, SPEC-011 and the inspection guide. The agent runs operator commands.
 
+After creating a private worktree with `init --onboard`, offer local hook setup with
+`domosenso --home <worktree> start --setup-hooks`. Explain the affected files and wait for
+the owner's choice. Trust belongs to the owner. Open each selected worktree separately for edits.
+
 ## Rules for the whole session
 
 - **Reads are free, writes need a typed yes.** Reading their Home Assistant (REST/websocket GETs,
@@ -36,7 +40,8 @@ Build on SPEC-009, SPEC-011 and the inspection guide. The agent runs operator co
 Verify the actual checkout, linked worktree, branch and instructions for each repository.
 If launched from a parent workspace, explicitly read the selected worktree's AGENTS.md,
 CLAUDE.md and applicable skills. Check the catalog's workspace guard and skill links.
-Report missing hook records independently of CLI results. Keep home and catalog work separate.
+Run `domosenso --home <worktree> start --check` from the trusted catalog. Check the current
+client's own SessionStart and guard denial separately. Report missing hook records independently of CLI results. Keep home and catalog work separate.
 
 Ask for the owner's goal and resolve only the missing facts. Check for an existing home in
 the current directory and run `domosenso homes --root <workspace> --json` on the intended

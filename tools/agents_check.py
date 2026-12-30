@@ -102,7 +102,7 @@ def check_agent_hooks(root: Path) -> list[str]:
     for file in ('.codex/hooks.json', '.claude/settings.json'):
         client = 'codex' if file.startswith('.codex/') else 'claude'
         expected = {'hooks': {event: [{'hooks': [{'type': 'command',
-                    'command': command + (' --client ' + client if event == 'SessionStart' else ''),
+                    'command': command + ' --client ' + client,
                     'timeout': 10}]}] for event in ('SessionStart', 'PreToolUse')}}
         try:
             data = json.loads((root / file).read_text())
