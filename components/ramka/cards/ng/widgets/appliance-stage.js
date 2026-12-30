@@ -31,12 +31,15 @@ button:is(.ast, .asr) { cursor: pointer; }
 :is(.ast, .asr) .pic { position: absolute; }
 .ast { overflow: hidden; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); }
 .ast[data-weight="work"]::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse calc(45% + 55% * var(--draws, 0)) 95% at 80% 50%, color-mix(in srgb, var(--tungsten) calc(7% + 15% * var(--draws, 0)), transparent), transparent); transition: opacity .5s ease; }
-/* The last 24 hours behind the words and the picture, which stay the first thing to read; now is where the picture begins. */
-.ast .day { position: absolute; left: 0; bottom: 0; width: var(--day-w); height: 36%; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, color-mix(in srgb, black 30%, transparent), black 60%); mask-image: linear-gradient(90deg, color-mix(in srgb, black 30%, transparent), black 60%); }
-.ast .day path { fill: var(--live); fill-opacity: .13; }
-.ast .day path + path { fill: none; stroke: var(--live); stroke-opacity: .38; stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* The last 24 hours over the whole width, now at the right edge. In front of the picture, which would hide the last hours, and behind the words. */
+.ast .day { position: absolute; z-index: 1; left: 0; bottom: 0; width: 100%; height: 36%; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, color-mix(in srgb, black 30%, transparent), black 60%); mask-image: linear-gradient(90deg, color-mix(in srgb, black 30%, transparent), black 60%); }
+/* Grey, seen on a light card and on a dark machine alike; its own light only while it works. */
+.ast .day { --wave: var(--faint); }
+.ast[data-weight="work"] .day { --wave: var(--live); }
+.ast .day path { fill: var(--wave); fill-opacity: .18; }
+.ast .day path + path { fill: none; stroke: var(--wave); stroke-opacity: .6; stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ast .say > * { flex: none; }
-.ast .say { position: absolute; left: var(--pad); top: var(--pad); bottom: calc(var(--pad) - 2px); width: var(--say); display: flex; flex-direction: column; }
+.ast .say { position: absolute; z-index: 2; left: var(--pad); top: var(--pad); bottom: calc(var(--pad) - 2px); width: var(--say); display: flex; flex-direction: column; }
 .ast .nm { padding-left: 1.02em; font-size: var(--nm-is); font-weight: 500; line-height: 1.22; letter-spacing: -.01em; position: relative; }
 .ast .nm::before { content: ""; position: absolute; left: .1em; top: .42em; width: .42em; height: .42em; border-radius: 50%; background: var(--live); }
 .ast .do { padding-left: calc(var(--nm-is) * 1.02); font-size: var(--sub-is); line-height: 1.22; color: var(--muted); }
@@ -150,7 +153,7 @@ export function stageTile(m, { far = false, live }) {
     put(at, fit, i, need) {
       const p = pictureIn(outline(seen), at, need);
       box(el, at); box(pic, p);
-      px(el, { "--pad": fit.pad, "--say": fit.rooms[i], "--nm-is": fit.nm, "--big-is": fit.big, "--sub-is": fit.sub, "--val-is": fit.val, "--cap-is": fit.cap, "--gap-is": fit.gap, "--day-w": Math.max(0, p.left) });
+      px(el, { "--pad": fit.pad, "--say": fit.rooms[i], "--nm-is": fit.nm, "--big-is": fit.big, "--sub-is": fit.sub, "--val-is": fit.val, "--cap-is": fit.cap, "--gap-is": fit.gap });
       low.toggleAttribute("data-beside", fit.beside);
       if (fit.counts[i] !== count || fit.bare !== bare) { count = fit.counts[i]; bare = fit.bare; show(); }
     },
