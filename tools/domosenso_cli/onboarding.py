@@ -41,10 +41,7 @@ def describe(root):
     return row
 
 
-def run(args, rep):
-    root = args.root or args.home
-    if not root.is_dir():
-        return rep.fail("workspace directory required")
+def discover(root):
     homes = [
         describe(path)
         for path in sorted(root.iterdir())
@@ -57,6 +54,15 @@ def run(args, rep):
     for row in homes:
         if counts[row["id"]] > 1:
             row["status"] = "duplicate"
+    return homes
+
+
+def run(args, rep):
+    root = args.root or args.home
+    if not root.is_dir():
+        return rep.fail("workspace directory required")
+    homes = discover(root)
+    for row in homes:
         rep.line("home", row["directory"], row["id"] or "-", row["status"], row["checkout"])
     rep.extra["homes"] = homes
     return rep.ok()

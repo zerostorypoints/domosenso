@@ -7,7 +7,7 @@ from domosenso_cli import main as cli
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.report import Reporter
 
-COMMANDS = "homes init add adopt render update status check-target deploy rollback snapshot compare verify history recost recommend discover probe http floorplan private thresholds areas graph inspect recorder traffic".split()
+COMMANDS = "start homes init add adopt render update status check-target deploy rollback snapshot compare verify history recost recommend discover probe http floorplan private thresholds areas graph inspect recorder traffic".split()
 
 
 def test_help_lists_commands(capsys):

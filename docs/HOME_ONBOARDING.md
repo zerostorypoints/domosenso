@@ -6,6 +6,32 @@ The agent runs [onboard-home](../.ai/skills/onboard-home/SKILL.md) and handles l
 Choose an outcome first, for example showing temperatures already measured by HA.
 You keep control of accounts, credentials, publication and writes to the running home.
 
+## Start with a trusted catalog
+
+After cloning and running `uv sync`, run `uv run domosenso start`. Choose an installed
+Codex or Claude Code CLI, or specify `--agent codex` or `--agent claude`. The catalog
+launcher offers a named worktree at the clone's current commit and enables its Git hooks.
+Review that choice. Your client asks for project trust separately. For a first visit the
+agent uses `onboard-home` to offer a demo, a new installation or an existing one.
+
+For a return visit use the same trusted catalog from a home worktree or its parent.
+
+```sh
+uv run --project <catalog> domosenso start --check
+uv run --project <catalog> domosenso start
+uv run --project <catalog> domosenso --home <selected-worktree> start --agent codex
+```
+
+A parent lists direct projects for selection. Verify duplicate identifiers against the
+journal and select the intended worktree explicitly. A clean primary checkout can create
+a sibling task worktree. Check that the selected branch and local catalog are correct.
+A returning home keeps its declaration, lock, notes and customizations. For a project
+without agent instructions, read its README and contribution guide.
+
+`--check` and `--json` only inspect. Hook files, an observed startup and a tested denial
+are separate facts. The CLI reports the last two as unverified. For optional local setup
+and the client test see [project hooks](AGENT_WORKFLOW.md#local-project-hooks).
+
 ## Choose a path
 
 | Starting point | First useful result |
