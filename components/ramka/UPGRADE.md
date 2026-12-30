@@ -13,7 +13,7 @@ Nothing to do. A large tile of Appliances, on the page and in Ambient, has a qui
 - New: a picture for a coffee machine of the `type` `portafilter_grinder` (`appliances` 0.13.0), an espresso machine with its grinder beside it.
 - The cup under every coffee machine is a small one of porcelain that stands on the tray, in place of the tall glass.
 
-## 0.84.0 (unreleased) · Overview, appliances and Editorial fixes
+## 0.84.0 (2026-12-30) · Overview, appliances and Editorial fixes
 
 ### The overview has its own list of cards (SPEC-111)
 
