@@ -62,6 +62,14 @@ test("a dishwasher in both sources has one shortcut, who unloaded; its fault is 
   assert.deepEqual(seen(home(machine("dishwasher","error"),dish)).map(([id]) => id),["dish","dishwasher"]);
   assert.deepEqual(seen(home({...machine("dishwasher","done",{finished:ago(5)}),"binary_sensor.duty":state("off")},dish)).map(([id]) => id),["dishwasher"]);
 });
+test("a duty prompt never hides a different dishwasher", () => {
+  const two = { ...machine("a","done",{kind:"dishwasher",finished:ago(2),readings:{power:"sensor.a_power"}}),
+    ...machine("b","done",{kind:"dishwasher",finished:ago(5),readings:{power:"sensor.b_power"}}) };
+  const duty = { ...items[1], dishwasher: { ...items[1].dishwasher, power:"sensor.b_power" } };
+  assert.deepEqual(seen(home(two,[duty])).map(([id]) => id), ["dish","a"]);
+  assert.deepEqual(seen(home(two,[items[1]])).map(([id]) => id), ["dish","a","b"]);
+  assert.deepEqual(seen(home({...two, "sensor.appliances_b": {...two["sensor.appliances_b"],state:"running"}},[duty])).map(([id]) => id), ["dish","a"]);
+});
 test("once somebody said who unloaded, the same dishwasher asks nothing more", () => {
   const done = machine("dishwasher","done",{since:ago(90),finished:ago(5)});
   assert.deepEqual(seen(home({...done,"binary_sensor.duty":{state:"on",attributes:{current_claimers:["person.a"]}}},[items[1]])),[]);

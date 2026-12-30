@@ -49,12 +49,20 @@ export const hasMachines = (ctx) => hasStatusMachines(ctx.config) || canNeed(ctx
 
 export function shortcutHtml(ctx, now = new Date()) {
   if (ctx.settings?.overview_hidden?.includes("status")) return "";
-  const known = ctx.config?.appliances_page ? machines(ctx).map((m) => m.kind) : [];
-  const targets = quickTargets(ctx).filter((t) => t.kind !== "printer" || !known.includes("printer_3d"));
+  const known = ctx.config?.appliances_page ? machines(ctx) : [];
+  const targets = quickTargets(ctx).filter((t) => t.kind !== "printer" || !known.some((m) => m.kind === "printer_3d"));
   const asked = needing(ctx, now);
-  const same = asked.findIndex((m) => m.kind === "dishwasher" && m.state === "done");
-  const tiles = targets.length || same >= 0 ? visibleStatusTiles(ctx) : [];
-  // Who unloaded is asked of the dishwasher that is done: one shortcut for it, and none once that is said. A fault or a pause is something else to know.
-  if (same >= 0 && (targets.some((t) => t.kind === "dish") || tiles.some((t) => t.kind === "dish" && t.item?.dishwasher && dishUnloaded(ctx, t, asked[same].since)))) asked.splice(same, 1);
+  const tiles = targets.length || asked.some((m) => m.kind === "dishwasher") ? visibleStatusTiles(ctx) : [];
+  // A duty prompt replaces only its own machine's "done". If several machines could match, keep their shortcuts.
+  const dishes = known.filter((m) => m.kind === "dishwasher");
+  for (const tile of tiles) {
+    const duty = tile.item?.dishwasher;
+    if (tile.kind !== "dish" || !duty) continue;
+    const matches = dishes.filter((m) => m.entity === tile.entity || ["power", "energy"].some((key) => duty[key] && duty[key] === m.readings[key]));
+    const only = dishes.length === 1 && !["power", "energy"].some((key) => duty[key] && dishes[0].readings[key] && duty[key] !== dishes[0].readings[key]);
+    const match = matches.length === 1 ? matches[0] : only ? dishes[0] : null;
+    const same = asked.findIndex((m) => m.entity === match?.entity && m.state === "done");
+    if (same >= 0 && (targets.some((t) => t.kind === "dish" && t.entity === tile.entity) || dishUnloaded(ctx, tile, asked[same].since))) asked.splice(same, 1);
+  }
   return targets.map(t => machineHtml(ctx,tiles.find(v => v.entity === t.entity))).join("") + asked.map((m) => applianceHtml(ctx, m, now)).join("");
 }

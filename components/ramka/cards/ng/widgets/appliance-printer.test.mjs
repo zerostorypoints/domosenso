@@ -89,6 +89,7 @@ test("without the page Appliances nobody is named", () => {
 test("every language has the printer's words", () => {
   for (const [lang, all] of Object.entries({ en, de, pl })) {
     const a = all.ng.appliances;
+    for (const run of ["this", "last"]) assert.equal(typeof all.ng.device.run[run].printer_3d, "string", lang);
     for (const [group, keys] of Object.entries({ kind: ["printer_3d"], mid: ["printer_3d"], phase: ["prepare", "print"], says: ["prepare", "print", "lift"], all: ["prepare", "print", "lift"] }))
       for (const k of keys) assert.equal(typeof a[group][k], "string", `${lang} ${group}.${k}`);
     for (const k of ["unload_print", "at_layer"]) assert.equal(typeof a[k], "string", `${lang} ${k}`);
@@ -104,6 +105,9 @@ test("the ids to watch: the sensor, what its print names, and what the printer's
     "sensor.appliances_p": st("running", { component: "appliances", id: "p", kind: "printer_3d", print: { entity: "sensor.job", progress: "sensor.pct" } }) };
   const c = makeContext({ hass: { language: "en", states, entities }, config: { appliances_page: true, screen: {} }, size: { w: 1280, h: 800 } });
   assert.deepEqual(machineIds(c).sort(), ["sensor.appliances_p", "sensor.appliances_washer", "sensor.job", "sensor.pct", "sensor.x_current_layer"]);
+  const m = machines(c).find((m) => m.kind === "printer_3d");
+  assert.equal(m.printer.layer, "sensor.x_current_layer");
+  assert.ok(meterIds(m).includes("sensor.x_current_layer"));
   const once = walks;
   machineIds(c); machineIds(c);
   assert.equal(walks, once);

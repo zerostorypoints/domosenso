@@ -52,6 +52,11 @@ function percentOf(ctx, id) {
 }
 // A 3D printer's entities as cards/lib/printer.js takes them; what its inputs do not name of stage and layer is found on the printer's device.
 export const printerItem = (m) => ({ entity: m.printer.entity, name: m.name, printer: m.printer });
+// All views subscribe to the same readings, including those discovered on the printer's device.
+function printSources(ctx, print) {
+  const sources = printerSources(ctx.hass, { entity: print.entity, printer: print });
+  return { ...print, ...Object.fromEntries(Object.entries(sources).filter(([, id]) => id)) };
+}
 // What it prints and how far it is: {percent, layer: [n, of], stage, task}, each null where nothing says it. A reading may outlast the print, so it counts only during one.
 function printOf(ctx, print, state) {
   const on = ["running", "paused"].includes(state), r = on || state === "error" ? printReadings(ctx.hass, { entity: print.entity, printer: print }) : {}, task = ctx.hass.states[print.task]?.state;
@@ -68,7 +73,7 @@ export function machines(ctx) {
   for (const id of applianceIds(ctx.hass)) {
     const st = ctx.hass.states[id], a = attributesOf(id, st);
     if (!a) continue;
-    const print = a.kind === "printer_3d" && a.print?.entity ? a.print : null, state = stateOf(a, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action);
+    const print = a.kind === "printer_3d" && a.print?.entity ? printSources(ctx, a.print) : null, state = stateOf(a, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action);
     found.push([Number(a.order) || 0, {
       entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, runs: a.runs ?? null, name: name(a.label) ?? (said(ctx, `ng.appliances.kind.${a.kind}`) || (name(a.id) ?? id.slice(PREFIX.length))),
       state, player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
@@ -98,7 +103,7 @@ export function activeUntil(space, now) {
 // The machines' sensors, and what a 3D printer's words are read from.
 export const machineIds = (ctx) => applianceIds(ctx.hass).flatMap((id) => {
   const print = ctx.hass.states[id].attributes?.print;
-  return print?.entity ? [...new Set([id, ...Object.values(print), ...Object.values(printerSources(ctx.hass, { entity: print.entity, printer: print }))])].filter(Boolean) : [id];
+  return print?.entity ? [...new Set([id, ...Object.values(printSources(ctx, print))])].filter(Boolean) : [id];
 });
 
 // Who needs somebody (SPEC-121): a machine that is done, paused or in error and has something in it to be taken out. Done lasts until the door was opened, which its sensor
