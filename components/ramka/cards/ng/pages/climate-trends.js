@@ -3,6 +3,9 @@ import { esc, numberOf, roomName } from "../widgets/base.js";
 import { climateRooms, DAY } from "../widgets/climate-data.js";
 import { cachedRead, HOUR, hourly, sessionOf } from "../widgets/history.js";
 
+import { drawBands } from "../widgets/contact-bands.js";
+import { eventsOf } from "../../lib/air-trend-data.js";
+
 const periods = { day: 1, week: 7, month: 30 };
 const ranges = { 1: "ng.status.ranges.24h", 7: "ng.status.ranges.7d", 30: "ng.status.ranges.30d" };
 const roomsOf = ctx => climateRooms(ctx.config.climate ?? {}, ctx.hass.states);
@@ -38,6 +41,10 @@ const CSS = `
 .tr-room{font-size:min(3.1cqw,6cqh);font-weight:550;gap:1em}
 .tr-room b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-room span,.tr-axis{font-size:min(2.1cqw,4.1cqh);color:var(--muted);white-space:nowrap}
+.tr-event{color:var(--s1);font-size:var(--t-sub);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-event:empty{display:none}
+.tr-event:not(:empty)::before{content:"";display:inline-block;width:.7em;height:.7em;background:var(--s1);opacity:.65;border-radius:2px;margin-right:.4em}
+@container (max-width: 850px){.tr-name .tr-event{font-size:var(--t-cap);white-space:normal;text-align:right;line-height:1.15;overflow-wrap:anywhere}}
 .tr-room button{background:var(--chip);color:var(--text);border:0;border-radius:50%;font:inherit;width:1.55em;height:1.55em}
 .tr-pair{display:flex;gap:1.8cqw;min-height:0;flex:1}
 .tr-tile,.tr-pressure{border-radius:var(--r-grid);background:var(--card-bg);box-shadow:var(--shadow-card)}
@@ -75,7 +82,7 @@ const icons = {
 };
 
 function tile(ctx, type) {
-  return `<div class="tr-tile tr-${type}"><div class="tr-name"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[type]}"/></svg>${esc(ctx.t(type === "temperature" ? "ng.climate.temperature" : "ng.climate.humidity"))}</div>
+  return `<div class="tr-tile tr-${type}"><div class="tr-name"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[type]}"/></svg>${esc(ctx.t(type === "temperature" ? "ng.climate.temperature" : "ng.climate.humidity"))}<span class="tr-event"></span></div>
     <div class="tr-reading"></div><div class="tr-plot"></div><div class="tr-axis"></div><div class="tr-range"></div></div>`;
 }
 
@@ -147,8 +154,13 @@ export function climateTrends(ambient) {
         for (const button of buttons) button.hidden = ambient || rooms.length < 2;
         for (const type of ["temperature","humidity","pressure"]) {
           const el = q(".tr-" + type), id = type === "pressure" ? pressure : room[type];
+          const legend = el.querySelector(".tr-event");
           el.hidden = !id;
-          if (!id) continue;
+          if (!id) {
+            el.querySelector(".tr-plot").replaceChildren();
+            if (legend) drawBands(null, legend, ctx);
+            continue;
+          }
           const state = ctx.state(id), v = numberOf(state);
           const unit = esc(state.attrs.unit_of_measurement ?? (type === "humidity" ? "%" : type === "temperature" ? "°" : ""));
           const rows = data[id] ?? [];
@@ -162,6 +174,7 @@ export function climateTrends(ambient) {
             el.querySelector("strong").innerHTML = reading + " " + unit;
             continue;
           }
+          drawBands(el.querySelector(".tr-plot svg"), legend, ctx, ctx.config.climate.trend_events, id, start, now, days);
           el.querySelector(".tr-reading").innerHTML = reading + "<small>" + unit + "</small>";
           el.querySelector(".tr-axis").innerHTML = points.length > 1 ?
             `<span>${esc(date.format(start))}</span><span>${esc(ctx.t("ng.climate.now"))}</span>` : "";
@@ -181,7 +194,8 @@ export function climateTrends(ambient) {
       draw();
       return { step, view: () => index, update(c) { ctx = c; draw(); },
         get entities() {
-          return [...roomsOf(ctx).flatMap(r => [r.temperature, r.humidity]),
+          const ids = roomsOf(ctx).flatMap(r => [r.temperature, r.humidity]).filter(Boolean);
+          return [...ids, ...ids.flatMap(id => eventsOf(ctx.config.climate.trend_events, id)?.sources ?? []),
             ctx.config.climate?.pressure, ctx.config.climate?.widgets?.entity].filter(Boolean);
         },
         destroy() { alive = false; root.remove(); } };

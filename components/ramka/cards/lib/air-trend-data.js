@@ -77,7 +77,7 @@ async function hourlyMeans(hass, statisticId, start, end) {
   return points;
 }
 
-function eventIntervals(pair, rows, start, end) {
+export function eventIntervals(pair, rows, start, end) {
   const changes = pair.sources.flatMap((id) => rows[id]
     .filter(({ t }) => t < end).map(({ t, s }) => ({ id, t, s })))
     .sort((a, b) => a.t - b.t);
