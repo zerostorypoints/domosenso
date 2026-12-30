@@ -203,6 +203,7 @@
       "sold": "Sprzedano dziś",
       "cost": "Koszt dziś",
       "total_grid": "Licznik: pobrano / sprzedano",
+      "produced": "Wyprodukowały panele dziś",
       "given": "Oddano dziś",
       "from_solar": "ze słońca",
       "from_battery": "z akumulatora",

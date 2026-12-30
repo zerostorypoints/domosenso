@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { layout, wrap } from "./layout.js";
-import { DIAGRAM, WIRED } from "../testing/home.mjs";
+import { CHANGEOVER, DIAGRAM, WIRED } from "../testing/home.mjs";
 
-for (const [name, diagram] of [["plain", DIAGRAM], ["wired", WIRED]]) test(`${name}: lines run at right angles from edge to edge, and none crosses a block that is not its own`, () => {
+for (const [name, diagram] of [["plain", DIAGRAM], ["wired", WIRED], ["changeover", CHANGEOVER]]) test(`${name}: lines run at right angles from edge to edge, and none crosses a block that is not its own`, () => {
   const { boxes, wires, width, height } = layout(diagram);
   wires.forEach((all, i) => all.forEach(({ points }) => {
     const l = diagram.lines[i];
@@ -71,4 +71,19 @@ test("a current transformer sits on its phase, clear of the arrow", () => {
   const all = layout(WIRED).wires[WIRED.lines.findIndex((l) => l.ct)];
   assert.deepEqual(all.map((w) => !!w.ct), [false, true, false]);
   assert.ok(Math.abs(all[1].ct.x - all[1].arrow.x) > 30 && all[1].ct.y === all[1].arrow.y);
+});
+
+test("a changeover contact: one wire to it, and each line begins at its own output", () => {
+  const { wires, changeovers, boxes, today, width } = layout(CHANGEOVER), [{ common, outputs, trunk }] = changeovers;
+  assert.equal(wires.length, CHANGEOVER.lines.length);
+  assert.deepEqual(trunk.points, [[boxes.solar.x, boxes.solar.cy], [common.x, common.y]]);
+  const to = Object.fromEntries(outputs.map((o) => [CHANGEOVER.lines[o.line].to, { o, points: wires[o.line][0].points }]));
+  assert.ok(to.string.o.x < common.x && to.hybrid.o.x === common.x && to.string.o.y > common.y);
+  for (const [id, { o, points }] of Object.entries(to)) {
+    assert.deepEqual(points[0], [o.x, o.y]);
+    assert.deepEqual(points.at(-1), [boxes[id].cx, boxes[id].y]);
+  }
+  assert.equal(width, layout(WIRED).width, "the day stands in room that was free");
+  for (const [x, y] of wires.flat().flatMap((w) => w.points)) assert.ok(x > today.x + today.w || y > today.y + today.h);
+  for (const b of Object.values(boxes)) assert.ok(b.x >= today.x + today.w || b.y >= today.y + today.h);
 });

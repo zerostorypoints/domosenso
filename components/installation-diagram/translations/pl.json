@@ -53,6 +53,12 @@
     },
     "to": "do: {name}",
     "from": "z: {name}",
-    "mix": "Źródło prądu"
+    "mix": "Źródło prądu",
+    "today": {
+      "name": "Dziś",
+      "used": "Zużycie dziś",
+      "bought": "Energia z sieci",
+      "solar": "Energia ze słońca"
+    }
   }
 }

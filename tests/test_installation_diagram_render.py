@@ -153,3 +153,38 @@ def test_the_card_learns_a_blocks_peak(tmp_path):
 def test_without_outage_its_state_is_unknown(tmp_path):
     home = {k: v for k, v in HOME.items() if k != "outage"}
     assert evaluate(found(tmp_path, home)["sensor.installation_diagram"]["state"], {}) == "None"
+
+
+def placed(at=(2.5, 0), **line):
+    """The home with its solar panels at the right and one changeover contact above the inverters."""
+    home = copy.deepcopy(HOME)
+    for b in home["blocks"]:
+        b["at"] = {"string": [1, 1.25], "solar": [4, 0], "hybrid": [2.5, 1]}.get(b["id"], b["at"])
+    home["lines"][2].update(line)
+    return {**home, "switches": {"pv": {"at": list(at)}}}
+
+
+TODAY = {"at": [0, 0], "used": "sensor.used", "zones": {"entity": "sensor.zones", "names": [{"zone": "dear", "name": "Day {{"}, {"zone": "cheap", "name": "Night"}]}}
+
+
+def test_a_switch_with_a_place_and_the_day_reach_the_card(tmp_path):
+    text = found(tmp_path, {**placed(), "today": TODAY})["sensor.installation_diagram"]["attributes"]["diagram"]
+    diagram = json.loads(json.loads(re.fullmatch(r"\{\{ (\".*\") \| from_json \}\}", text)[1]))
+    assert (diagram["switches"], diagram["today"]) == ({"pv": {"at": [2.5, 0]}}, TODAY)
+
+
+@pytest.mark.parametrize("home, says", [
+    (placed(at=(4, 0)), "place of a block"),
+    (placed(at=(2.5, 0.5)), "a row or more above"),
+    (placed(at=(3, 0)), "two of its lines lead left"),
+    (placed(via=[[1, 0]]), "no via or phases"),
+    ({**HOME, "switches": {"pump": {"at": [2.5, 0]}}}, "two lines or more"),
+    ({**HOME, "today": {"at": [0, 0]}}, "today needs used"),
+    ({**HOME, "today": {"used": "sensor.used"}}, "today needs at"),
+    ({**HOME, "today": {**TODAY, "zones": {"entity": "sensor.zones"}}}, "zones needs entity and names"),
+    ({**HOME, "today": {**TODAY, "zones": {"entity": "sensor.zones", "names": [{"zone": "dear"}]}}}, "each needs zone and name"),
+    ({**HOME, "today": {**TODAY, "used": "used"}}, "must be an entity id"),
+])
+def test_a_place_that_does_not_fit_is_refused(tmp_path, home, says):
+    with pytest.raises(RenderError, match=says):
+        render(tmp_path, home)

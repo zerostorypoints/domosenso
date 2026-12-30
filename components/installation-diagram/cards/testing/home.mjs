@@ -61,6 +61,17 @@ export const WIRED = {
   ],
 };
 
+// The panels at the right, one changeover contact above the hybrid inverter, and the day in the room at the left.
+const CHANGED = { solar: [3.5, 0] };
+export const CHANGEOVER = {
+  blocks: WIRED.blocks.map((b) => ({ ...b, at: CHANGED[b.id] ?? b.at })),
+  lines: WIRED.lines.map(({ via, ...l }) => (l.switch ? l : { ...l, ...(via ? { via } : {}) })),
+  switches: { pv: { at: [2.5, 0] } },
+  today: { at: [0, 0], used: "sensor.used", bought: "sensor.bought", solar: "sensor.sun", zones: { entity: "sensor.zones", names: [{ zone: "dear", name: "Day" }, { zone: "cheap", name: "Night" }] } },
+};
+const kwh = (state, more = {}) => ({ state: String(state), attributes: { unit_of_measurement: "kWh", ...more } });
+export const DAY = { "sensor.used": kwh(12.4), "sensor.bought": kwh(10), "sensor.sun": kwh(3.2), "sensor.zones": kwh(10, { zones: { dear: 6, cheap: 4 } }) };
+
 // States from the meters' phases and the inverter's readings; null: no reading.
 export function statesOf({ main = [0, 0, 0], green = [0, 0, 0], port = 0, out = 0, pv = 0, battery = 0, level = 64, outage = false } = {}, diagram = DIAGRAM) {
   const w = (v, more = {}) => ({ state: v == null || Number.isNaN(v) ? "unavailable" : String(v), attributes: { unit_of_measurement: "W", ...more } });

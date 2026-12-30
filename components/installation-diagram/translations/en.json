@@ -53,6 +53,12 @@
     },
     "to": "to {name}",
     "from": "from {name}",
-    "mix": "Fed by"
+    "mix": "Fed by",
+    "today": {
+      "name": "Today",
+      "used": "Used today",
+      "bought": "Energy from the grid",
+      "solar": "Energy from the sun"
+    }
   }
 }

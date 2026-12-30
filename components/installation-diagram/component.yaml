@@ -1,7 +1,7 @@
 # Domosenso component manifest: installation-diagram (SPEC-102). A diagram of the home's own electrical
 # installation, drawn from a description the home writes. For those who know theirs; it switches nothing.
 id: installation-diagram
-version: 0.1.4
+version: 0.2.0
 summary: A live diagram of the home's electrical installation, drawn from a description in a file
 description_key: meta.description
 photo: null
@@ -32,6 +32,14 @@ inputs:
       - {from: grid, to: house, power: {sum: [{entity: sensor.grid_meter_power}]}}
       - {from: solar, to: house, power: {sum: [{entity: sensor.inverter_pv_power}]}}
       - {from: house, to: home, power: {sum: [{block: home}]}}
+  switches:                       # 0.2.0: a switch of `lines` drawn as one changeover contact that stands here, a row or more above the blocks it leads to
+    type: "{<switch>: {at: [column, row]}}"
+    default: {}
+    example: {}
+  today:                          # 0.2.0: the day since midnight, in a free place two columns wide: kWh counters, and what was bought in each zone of the tariff
+    type: "{at: [column, row], used?: entity_id, bought?: entity_id, solar?: entity_id, zones?: {entity, names: list[{zone, name}]}}"
+    default: {}
+    example: {at: [2, 1], solar: sensor.inverter_pv_today}
   outage:                         # the entity that says whether the grid is there, and its state in an outage (default "off")
     type: "{entity, state?}"
     default: {}
@@ -55,7 +63,7 @@ artifacts:
 provides:
   entities:
     - {id: "sensor.installation_<block>_power", quantity: power, stability: stable, note: "W; grid above zero buys; battery, solar and inverter above zero give; loads above zero use; attributes component and certainty (measured | calculated | estimated); unavailable while a term has no reading"}
-    - {id: sensor.installation_diagram, stability: stable, note: "on_grid | outage; unknown without a reading; attribute diagram {blocks, lines}, the checked description; not recorded"}
+    - {id: sensor.installation_diagram, stability: stable, note: "on_grid | outage; unknown without a reading; attribute diagram {blocks, lines, switches?, today?}, the checked description; not recorded"}
   surfaces:
     - {id: "custom:installation-diagram-card", stability: stable, note: "no config; a tap on a block opens its readings"}
     - {id: "card styles", stability: additive-only, note: "Ramka's custom properties where a host sets them, else Home Assistant's theme"}

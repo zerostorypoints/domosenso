@@ -26,7 +26,7 @@ const CSS = `
 .view { flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-width: none; }
 .view svg { display: block; width: 100%; height: 100%; }
 .stage { position: relative; display: flex; flex: 1; min-height: 0; }
-.key { position: absolute; top: 0; right: 0; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--chip); color: var(--text); font: inherit; font-size: var(--t-sub); cursor: pointer; }
+.key { position: absolute; bottom: 0; right: 0; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--chip); color: var(--text); font: inherit; font-size: var(--t-sub); cursor: pointer; }
 .key:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .legend { display: flex; align-items: center; gap: 12px; padding: 5px 0; color: var(--muted); }
 .legend i { flex: none; width: 24px; height: 24px; font-style: normal; font-size: var(--t-title); line-height: 24px; text-align: center; color: var(--text); }
@@ -67,6 +67,15 @@ svg text.ct { font-size: 12px; font-weight: 600; fill: var(--muted); }
 .c path { fill: none; stroke: var(--on, var(--muted)); stroke-width: 3; stroke-linecap: round; }
 svg .c text { font-size: 14px; font-weight: 600; fill: var(--muted); }
 .j { fill: var(--muted); }
+svg .today text.n { font-size: 13.5px; fill: var(--muted); }
+svg .today text.v { font-size: 22px; letter-spacing: -.02em; fill: var(--text); font-variant-numeric: tabular-nums; }
+svg .today text.z { font-size: 13.5px; fill: var(--text); font-variant-numeric: tabular-nums; }
+/* All of it is the grid's: one blue, the paler the cheaper. */
+.today .track { fill: var(--chip); }
+.today .part { fill: var(--s1); }
+:host([data-far]) svg .today text.n { font-size: 15px; }
+:host([data-far]) svg .today text.v { font-size: 25px; }
+:host([data-far]) svg .today text.z { font-size: 15px; }
 .l { fill: none; stroke: var(--muted); stroke-linejoin: round; }
 .l[data-main] { opacity: .35; }
 .l[data-rest], .l[data-dashed] { opacity: .5; }
@@ -140,7 +149,9 @@ class InstallationDiagramCard extends HTMLElement {
     const terms = diagram.lines.flatMap((l) => (l.phases ? Object.values(l.phases) : [l.power]).flatMap((p) => p.sum).concat(l.on_when ?? []));
     this._reads.push(...new Set([...diagram.blocks.flatMap((b) => [sensorOf(b.id), b.level, ...(b.readings ?? [])]), ...terms.map((x) => x.entity)].filter(Boolean)));
 
-    const { boxes, wires, dots, width, height } = layout(diagram);
+    const day = diagram.today;
+    if (day) this._reads.push(...[day.used, day.bought, day.solar, day.zones?.entity].filter(Boolean));
+    const { boxes, wires, dots, changeovers, today, width, height } = layout(diagram);
     this._body.innerHTML = `<div class="alarm" role="status" hidden>${esc(this._t("outage"))}</div><div class="stage"><div class="view" data-scrolls></div><button type="button" class="key" aria-haspopup="dialog">${esc(this._t("legend.name"))}</button></div>
       <div class="panel" role="dialog" hidden></div>`;
     // Below this size the words are too small to read; the view then scrolls.
@@ -154,7 +165,7 @@ class InstallationDiagramCard extends HTMLElement {
         const base = svg("path", { class: "l", d, ...of }), run = svg("path", { class: "run", d }), arrow = a && svg("path", { class: "a", "data-arrow": id });
         root.append(base, run);
         if (ct) rings.push(svg("circle", { class: "ct", "data-ct": id, cx: ct.x, cy: ct.y, r: 7.5 }), svg("text", { class: "ct", x: ct.label.x, y: ct.label.y, "text-anchor": "middle" }, "CT"));
-        if (!line.on_when) return { phase, base, run, arrow, a };
+        if (!line.on_when || changeovers.some((c) => c.id === line.switch)) return { phase, base, run, arrow, a };
         // A switch or a contactor, drawn over its line.
         const contact = svg("g", { class: "c", ...of, "data-contact": id, transform: `translate(${m.x} ${m.y})${m.vertical ? " rotate(90)" : ""}` });
         contact.removeAttribute("data-line");
@@ -164,10 +175,18 @@ class InstallationDiagramCard extends HTMLElement {
       });
       // The poles of one contactor move together.
       const poles = all.map((w) => w.contact);
-      return { drawn, link: line.on_when && poles.length > 1 ? svg("path", { class: "link", d: `M${poles[0].x} ${poles[0].y}L${poles.at(-1).x} ${poles.at(-1).y}` }) : null };
+      return { drawn, link: line.on_when && drawn[0].contact && poles.length > 1 ? svg("path", { class: "link", d: `M${poles[0].x} ${poles[0].y}L${poles.at(-1).x} ${poles.at(-1).y}` }) : null };
     });
-    const parts = this._lines.flatMap((l) => l.drawn);
-    root.append(...parts.map((w) => w.contact).filter(Boolean), ...this._lines.map((l) => l.link).filter(Boolean), ...parts.map((w) => w.arrow).filter(Boolean),
+    // A changeover contact: the wire to it, its blade on one of the outputs, or between them where nobody knows.
+    this._changeovers = changeovers.map(({ id, common, outputs, trunk }) => {
+      const d = trunk.points.map(([x, y], k) => `${k ? "L" : "M"}${x} ${y}`).join(""), wire = { phase: null, base: svg("path", { class: "l", d, "data-trunk": id }), run: svg("path", { class: "run", d }), arrow: trunk.arrow && svg("path", { class: "a" }), a: trunk.arrow };
+      root.append(wire.base, wire.run);
+      const contact = svg("g", { class: "c", "data-changeover": id }), blade = svg("path"), ask = svg("text", { x: Math.max(common.x, ...outputs.map((o) => o.x)) + 14, y: (common.y + outputs[0].y) / 2 + 5 });
+      contact.append(blade, ...[common, ...outputs].map(({ x, y }) => svg("circle", { cx: x, cy: y, r: 3 })), ask);
+      return { common, outputs, wire, contact, blade, ask };
+    });
+    const parts = [...this._lines.flatMap((l) => l.drawn), ...this._changeovers.map((c) => c.wire)];
+    root.append(...this._changeovers.map((c) => c.contact), ...parts.map((w) => w.contact).filter(Boolean), ...this._lines.map((l) => l.link).filter(Boolean), ...parts.map((w) => w.arrow).filter(Boolean),
       ...rings, ...dots.map(({ x, y }) => svg("circle", { class: "j", cx: x, cy: y, r: 4.5 })));
     this._blocks = diagram.blocks.map((b, i) => {
       const x = boxes[b.id];
@@ -197,11 +216,52 @@ class InstallationDiagramCard extends HTMLElement {
       root.append(g);
       return { g, value, note: x.items.length ? null : notes[0], stops, filled };
     });
+    this._today = today && this._buildToday(day, today, root);
     this._body.querySelector(".view").append(root);
     const panel = this._body.querySelector(".panel");
     this._body.querySelector(".key").addEventListener("click", () => this._show(LEGEND));
     panel.addEventListener("click", (e) => { if (e.target.closest("button")) this._show(null); });
     panel.addEventListener("keydown", (e) => { if (e.key === "Escape") this._show(null); });
+  }
+
+  // The day since midnight: up to three numbers in a row, under them what was bought in each zone of the tariff.
+  _buildToday(day, { x, y, w }, root) {
+    const g = svg("g", { class: "today", role: "group", "aria-label": this._t("today.name") }), keys = ["used", "bought", "solar"].filter((k) => day[k]);
+    const numbers = keys.map((k, n) => {
+      const left = x + 8 + n * (w / 3), value = svg("text", { class: "v", x: left, y: y + 42, "data-today": k });
+      g.append(svg("text", { class: "n", x: left, y: y + 16 }, this._t(`today.${k}`)), value);
+      return { id: day[k], value };
+    });
+    const names = day.zones?.names ?? [], from = x + 8, wide = w - 8;
+    if (names.length) g.append(svg("rect", { class: "track", x: from, y: y + 58, width: wide, height: 9, rx: 3 }));
+    const zones = names.map(({ zone: id, name }, n) => {
+      const last = n === names.length - 1, part = svg("rect", { class: "part", "data-zone": id, y: y + 58, height: 9, "fill-opacity": (1 - 0.62 * n / Math.max(1, names.length - 1)).toFixed(2) });
+      const text = svg("text", { class: "z", x: last && n ? from + wide : from + n * wide / names.length, y: y + 88, ...(last && n ? { "text-anchor": "end" } : {}) });
+      g.append(part, text);
+      return { id, name, part, text };
+    });
+    root.append(g);
+    return { day, numbers, zones, from, wide };
+  }
+
+  _kwh(v) { return v == null ? "—" : `${this._number(v, 1)} kWh`; }
+
+  _fillToday() {
+    const { day, numbers, zones, from, wide } = this._today, UNIT = { Wh: 0.001, MWh: 1000 };
+    for (const { id, value } of numbers) {
+      const s = this._state(id), v = s ? parseFloat(s.state) * (UNIT[s.attributes.unit_of_measurement] ?? 1) : NaN;
+      value.textContent = this._kwh(Number.isFinite(v) ? v : null);
+    }
+    const kwh = day.zones && this._state(day.zones.entity)?.attributes.zones, of = zones.map((z) => (Number.isFinite(kwh?.[z.id]) ? kwh[z.id] : null)), all = of.reduce((a, v) => a + (v ?? 0), 0);
+    let at = 0, rest = 100;
+    zones.forEach(({ name, part, text }, n) => {
+      const share = all > 0 && of[n] != null ? of[n] / all : null, percent = share == null ? null : n === zones.length - 1 ? rest : Math.round(share * 100);
+      part.setAttribute("x", (from + at * wide).toFixed(1));
+      part.setAttribute("width", ((share ?? 0) * wide).toFixed(1));
+      at += share ?? 0;
+      rest -= percent ?? 0;
+      text.textContent = `${name} ${percent == null ? "—" : `${percent} % · ${this._kwh(of[n])}`}`;
+    });
   }
 
   // The symbols and marks this picture uses.
@@ -262,8 +322,8 @@ class InstallationDiagramCard extends HTMLElement {
     // While the picture is wider than its place, a sideways stroke scrolls it and is not the page's.
     const view = this._body.querySelector(".view");
     flag(view, "data-own-gesture", view.scrollWidth > view.clientWidth + 1);
-    now.lines.forEach((l, i) => {
-      for (const { phase, base, run, arrow, a, contact, blade, ask } of this._lines[i].drawn) {
+    const show = (l, drawn) => {
+      for (const { phase, base, run, arrow, a, contact, blade, ask } of drawn) {
         const w = phase ? l.wires.find((x) => x.phase === phase) : l, moves = !!w.power && !w.rest && !l.dashed;
         const wide = moves ? Math.min(9, 2.5 + Math.abs(w.power) / 450) : 1.5, color = w.main ? COLOR[w.main] : "", seen = color || themed("var(--muted)");
         flag(base, "data-main", moves && w.main);
@@ -289,7 +349,20 @@ class InstallationDiagramCard extends HTMLElement {
           if (ask) ask.textContent = l.position === "unknown" ? "?" : "";
         }
       }
-    });
+    };
+    now.lines.forEach((l, i) => show(l, this._lines[i].drawn));
+    for (const { common, outputs, wire, contact, blade, ask } of this._changeovers) {
+      const on = outputs.find((o) => now.lines[o.line].position === "on"), known = outputs.every((o) => now.lines[o.line].position !== "unknown");
+      // The wire to it carries what the line in use does; without one it is dashed as they are.
+      show(on ? now.lines[on.line] : { ...now.lines[outputs[0].line], power: null, main: null, dashed: true }, [wire]);
+      const middle = outputs.reduce((a, o) => a + o.x, 0) / outputs.length, to = on ?? { x: middle, y: outputs[0].y - 4 };
+      blade.setAttribute("d", `M${common.x} ${common.y}L${to.x} ${to.y}`);
+      contact.setAttribute("data-position", on ? this._diagram.lines[on.line].to : "unknown");
+      const main = on && now.lines[on.line].main;
+      contact.style.setProperty("--on", main ? COLOR[main] : themed("var(--muted)"));
+      ask.textContent = on || known ? "" : "?";
+    }
+    if (this._today) this._fillToday();
     this._diagram.blocks.forEach((b, i) => {
       const e = this._blocks[i];
       if (!e) return;

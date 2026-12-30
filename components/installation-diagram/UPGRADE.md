@@ -1,6 +1,11 @@
 # installation-diagram: upgrade notes
 
-## 0.1.4 (unreleased)
+## 0.2.0
+
+Nothing to do. `switches` gives a switch a place: its lines then share one changeover contact instead of a contact each. `today` shows the day's kWh and what was
+bought in each zone of the tariff (`sensor.energy_bought_by_zone_today` of energy 0.15.0) in a free place of the picture.
+
+## 0.1.4
 
 Nothing to do.
 
