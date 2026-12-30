@@ -51,8 +51,9 @@ approval.** An enabled hook can still be waiting for approval.
    | Codex CLI | Open `/hooks` or choose **Review hooks** on startup. Inspect the two project entries and confirm the ones you trust. |
    | Claude Code | Review the project trust prompt when you open the folder. Use `/hooks` to check both events and their commands in `.claude/settings.json`. |
 
-3. Start a fresh session in that directory. You can leave other sessions open. Ask the assistant
-   to report the startup guidance it received and [test the guard](AGENT_WORKFLOW.md#activate-and-verify-on-each-machine).
+3. Resume your session or close it before starting a new one in the same worktree.
+   Sessions in other worktrees can stay open. Ask the assistant to report the startup
+   guidance it received and [test the guard](AGENT_WORKFLOW.md#activate-and-verify-on-each-machine).
    In Codex, look for both **enabled** and **trusted**. If the entries are missing, use
    **Reload hooks** in Settings and check the selected folder. A linked worktree may also
    need the definitions in its primary checkout.

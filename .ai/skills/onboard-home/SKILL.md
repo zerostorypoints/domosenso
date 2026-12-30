@@ -46,8 +46,10 @@ independently of CLI results. Keep home and catalog work separate.
 
 If hooks are present but awaiting approval, show the owner the project path and both
 commands. Give the [steps for their client](../../../docs/HOME_ONBOARDING.md#review-project-hooks)
-in their language. Leave trust decisions to the owner. After approval, verify a fresh
-session in that directory. A successful parent test covers only the parent.
+in their language. Leave trust decisions to the owner. After approval, verify the
+resumed session or a new one in an unoccupied worktree. Follow the [verification steps
+for the selected directory](../../../docs/AGENT_WORKFLOW.md#activate-and-verify-on-each-machine).
+A successful parent test covers only the parent.
 
 Ask for the owner's goal and resolve only the missing facts. Check for an existing home in
 the current directory and run `domosenso homes --root <workspace> --json` on the intended

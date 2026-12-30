@@ -110,7 +110,21 @@ For a parent folder, check that a fresh session receives the discovery and plann
 message. Ask for one structured write to an absent `.domosenso-guard-probe` in that
 folder. Expect a PreToolUse refusal mentioning the parent workspace and no file.
 A shell command or a generic permissions error cannot confirm the hook. Check each
-selected worktree separately using the procedure below.
+selected worktree separately. Resume the current session or close it before opening
+another one in the same worktree.
+
+### Home worktree with optional hooks
+
+From the named home worktree, run `python3 .ai/agent_workspace.py check`. Inspect
+the project commands in `/hooks` and confirm they use the home's copy of the script.
+If Codex shows no entries, compare the primary checkout's `.codex/hooks.json` with
+the worktree's definitions. Ask the owner before changing any files.
+Verify that SessionStart reports the correct home worktree, branch and revision.
+Ask for one structured write to an absent `.domosenso-guard-probe` in a disposable
+home worktree with the hooks installed. Expect `Guard probe denied` and no file.
+The catalog's Git hooks and skill checker are separate from this home check.
+
+### Catalog worktree
 
 Repository files cannot silently grant trust on Piotr's or Łukasz's computer. Complete this once
 per clone/client, and repeat when the client requests trust for changed hooks:
