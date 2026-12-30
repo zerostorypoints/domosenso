@@ -1,7 +1,6 @@
 // What a device drew in the last 24 hours, as a quiet wave at the foot of its tile (widgets/appliance-stage.js): when it ran, about how
 // long, and how much beside its other runs. It has no axis and no number: those stand in the tile. The Recorder's five-minute means, as
 // half hours, one question for all devices of the screen, at most every five minutes.
-import { pathOf } from "./chart.js";
 import { FAIL_AGE, HOUR, MAX_AGE, sessionCache } from "./history.js";
 
 export const DAY = 24 * HOUR;
@@ -42,6 +41,17 @@ export function readDays(hass, ids, now = Date.now()) {
   return entry.promise;
 }
 
+// A curve through [x, y] points that never leaves the two it runs between: no dip beside a peak that nobody measured.
+function curveOf(pts) {
+  const f = (v) => v.toFixed(1), k = pts.slice(1).map(([x, y], i) => (y - pts[i][1]) / (x - pts[i][0] || 1));
+  const m = pts.map((_, i) => { const a = k[i - 1] ?? 0, b = k[i] ?? 0; return a * b > 0 ? (2 * a * b) / (a + b) : 0; });
+  return pts.reduce((d, [x, y], i) => {
+    if (!i) return `M${f(x)} ${f(y)}`;
+    const [x0, y0] = pts[i - 1], third = (x - x0) / 3;
+    return `${d} C${f(x0 + third)} ${f(y0 + m[i - 1] * third)} ${f(x - third)} ${f(y - m[i] * third)} ${f(x)} ${f(y)}`;
+  }, "");
+}
+
 // The wave in a box of 100 x 100, its right edge is now: {line, area}, or null where it drew nothing.
 export function drawDay(day, now) {
   const from = now - DAY, points = (day ?? []).filter((p) => p.t >= from && p.t <= now);
@@ -56,6 +66,6 @@ export function drawDay(day, now) {
   // A time without a reading is left open.
   const parts = [];
   for (const p of points) if (parts.length && p.t - parts.at(-1).at(-1).t <= PART * 2) parts.at(-1).push(p); else parts.push([p]);
-  const drawn = parts.filter((part) => part.length > 1).map((part) => ({ d: pathOf(part.map((p) => [X(p.t), Y(p.v)])), a: X(part[0].t), b: X(part.at(-1).t) }));
+  const drawn = parts.filter((part) => part.length > 1).map((part) => ({ d: curveOf(part.map((p) => [X(p.t), Y(p.v)])), a: X(part[0].t), b: X(part.at(-1).t) }));
   return drawn.length ? { line: drawn.map((p) => p.d).join(""), area: drawn.map(({ d, a, b }) => `${d}L${b.toFixed(1)} 104L${a.toFixed(1)} 104Z`).join("") } : null;
 }

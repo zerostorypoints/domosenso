@@ -53,3 +53,9 @@ test("one question for all, kept for five minutes; a failed one is asked again s
   await readDays(bad, ["sensor.a"], NOW + 10e3); assert.equal(n, 1);
   await readDays(bad, ["sensor.a"], NOW + 31e3); assert.equal(n, 2);
 });
+
+test("standby beside a peak stays where it is", () => {
+  const ys = drawDay(halves(rows((ago) => (ago > 660 && ago <= 690 ? 2000 : 15))), NOW).line.match(/-?[\d.]+/g).map(Number).filter((_, i) => i % 2);
+  const standby = ys[0];
+  assert.ok(Math.max(...ys) <= standby + .1 && Math.min(...ys) >= 4 - .1);
+});
