@@ -2,7 +2,7 @@ import "./testing/dom-env.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "./installation-diagram-card.js";
-import { SCENES, statesOf, WIRED } from "./testing/home.mjs";
+import { DIAGRAM, SCENES, statesOf, WIRED } from "./testing/home.mjs";
 
 function mount(states, lang = "en") {
   const card = document.createElement("installation-diagram-card");
@@ -26,6 +26,37 @@ test("a block says its name, its value with its certainty, and what it does", ()
   assert.equal(said(card, "string"), "String inverter | ~ 0 W | no flow");
   assert.equal(said(mount(statesOf(SCENES.string)), "solar"), "Solar panels | ~ 2.4 kW");
   assert.equal(said(mount(statesOf(SCENES.sun)), "battery"), "Battery | 1.2 kW | 64 %, charging");
+});
+
+test("a block with a level is filled that far; one whose level nobody knows, or without one, is not", () => {
+  const states = (level) => ({ ...statesOf({ ...SCENES.night, level }) }), card = mount(states(19)), fill = () => block(card, "battery").querySelector(".level");
+  const at = () => [...block(card, "battery").querySelectorAll("stop")].slice(2).map((s) => s.getAttribute("offset"));
+  assert.deepEqual([at(), fill().style.display], [["19%", "19%"], ""]);
+  assert.equal(fill().getAttribute("fill"), `url(#${block(card, "battery").querySelector("linearGradient").id})`);
+  const drawn = fill();
+  for (const [level, offset] of [[64, "64%"], [104, "100%"]]) { card.hass = { states: states(level), locale: { language: "en" } }; assert.deepEqual(at(), [offset, offset]); }
+  assert.equal(fill(), drawn, "only its value changes");
+  for (const [level, known] of [["unavailable", false], ["x", false], [0, true]]) {
+    card.hass = { states: states(level), locale: { language: "en" } };
+    assert.deepEqual([fill().style.display, block(card, "battery").hasAttribute("data-level")], [known ? "" : "none", known]);
+  }
+  assert.deepEqual(at(), ["0%", "0%"]);
+  assert.equal(block(card, "grid").querySelector(".level"), null);
+});
+
+test("a block with a peak says how much of it that is, and is filled that far", () => {
+  const diagram = { ...DIAGRAM, blocks: DIAGRAM.blocks.map((b) => (b.id === "solar" ? { ...b, peak: 5200 } : b)) };
+  const card = mount(statesOf(SCENES.sun, diagram)), show = (scene) => { card.hass = { states: statesOf(scene, diagram), locale: { language: "en" } }; };
+  const solar = () => block(card, "solar"), at = () => solar().querySelectorAll("stop")[2].getAttribute("offset");
+  assert.deepEqual([said(card, "solar"), at()], ["Solar panels | 2.6 kW | 50 % of peak", "50%"]);
+  solar().dispatchEvent(new Event("click"));
+  assert.match(text(panel(card)), /Highest power 5\.2 kW/);
+  show({ ...SCENES.sun, pv: 5720 });
+  assert.deepEqual([said(card, "solar"), at()], ["Solar panels | 5.7 kW | 110 % of peak", "100%"]);
+  show(SCENES.night);
+  assert.deepEqual([said(card, "solar"), at(), solar().hasAttribute("data-level")], ["Solar panels | 0 W | 0 % of peak", "0%", true]);
+  show({ ...SCENES.sun, green: null });
+  assert.equal(solar().hasAttribute("data-level"), false);
 });
 
 test("lines carry the source's colour; what is off or not known is dashed and does not run", () => {

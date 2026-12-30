@@ -126,6 +126,11 @@ def changed(where, index, **values):
     (changed("blocks", 0, power={"sum": [{"block": "solar"}]}), "listed above"),
     (changed("blocks", 0, power={"sum": [{"entity": "main"}]}), "entity id"),
     (changed("blocks", 0, power=one("sensor.main", factor="-1")), "must be a number"),
+    (changed("blocks", 3, peak="5200"), "must be a number"),
+    (changed("blocks", 3, peak=0), "above 0"),
+    (changed("blocks", 0, peak=5200), "kind solar"),
+    (changed("blocks", 3, peak=5200, power=None), "needs power"),
+    (changed("blocks", 3, peak=5200, level="sensor.soc"), "level or peak"),
     (changed("lines", 0, to="garage"), "id of a block"),
     (changed("lines", 0, to="grid"), "to itself"),
     (changed("lines", 0, power=one("sensor.main")), "one of them"),
@@ -138,6 +143,11 @@ def changed(where, index, **values):
 def test_a_wrong_description_is_refused(tmp_path, home, says):
     with pytest.raises(RenderError, match=says):
         render(tmp_path, home)
+
+
+def test_the_card_learns_a_blocks_peak(tmp_path):
+    diagram = found(tmp_path, changed("blocks", 3, peak=5200))["sensor.installation_diagram"]["attributes"]["diagram"]
+    assert '\\"peak\\": 5200' in diagram or '"peak": 5200' in diagram
 
 
 def test_without_outage_its_state_is_unknown(tmp_path):

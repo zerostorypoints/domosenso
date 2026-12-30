@@ -24,6 +24,8 @@
     "sells": "selling",
     "gives": "giving",
     "charges": "charging",
+    "of_peak": "{n} % of peak",
+    "peak": "Highest power",
     "close": "Close",
     "open": "Show the readings of {name}",
     "calculated": "calculated",

@@ -24,6 +24,8 @@
     "sells": "Verkauf",
     "gives": "gibt ab",
     "charges": "lädt",
+    "of_peak": "{n} % der Leistung",
+    "peak": "Höchste Leistung",
     "close": "Schliessen",
     "open": "Messwerte von {name} zeigen",
     "calculated": "berechnet",

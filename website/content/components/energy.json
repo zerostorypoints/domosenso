@@ -10,12 +10,12 @@
   "setup": [
     "Find one live power reading in Home Assistant, of the grid or of the whole home, in W or kW. Solar panels, a battery and counters of the day each add to it. Say which way a positive battery or grid reading points (battery_positive, grid_positive).",
     "For costs and advice, name the price per kWh as energy.price in the home’s shared inputs and its currency in price. It holds everything that depends on use and no fixed fees. Optional: a list of coming prices (price.ahead) lets the advice wait for a cheaper hour, and an hourly solar forecast (forecast) lets it wait for the sun.",
-    "Add the component with the domosenso add command, render and deploy. Home Assistant gets the sensors in packages/energy.yaml and eight dashboard cards. The cards need no Ramka. Ramka NG has an Energy page with energy: true from Ramka 0.54.0; its views for two meters and for devices (energy_devices: true) need 0.56.0, the solar forecast 0.60.0.",
+    "Add the component with the domosenso add command, render and deploy. Home Assistant gets the sensors in packages/energy.yaml and nine dashboard cards. The cards need no Ramka. Ramka NG has an Energy page with energy: true from Ramka 0.54.0; its views for two meters and for devices (energy_devices: true) need 0.56.0, the solar forecast 0.60.0. From Ramka 0.80.0, the Tariff view compares rates when you configure tariffs in Energy 0.14.1. Supply the grid import counter, currency, current tariff and the rates to compare.",
     "In Home Assistant’s Energy settings, give the bought energy its price entity, then name the cost sensors Home Assistant makes in the input cost and render again. For the list of devices, enter each device’s meter there under Individual devices."
   ],
   "id": "energy",
-  "version": "0.7.0",
-  "sourceCommit": "1d0912b41a619e4d55973b3bc83c7b928e756a4c",
+  "version": "0.14.1",
+  "sourceCommit": "ad56afc92139ef4487570fe11fd8bf7fe9ac4f0f",
   "evidencePaths": [
     "components/energy/component.yaml",
     "components/energy/README.md",

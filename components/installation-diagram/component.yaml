@@ -1,7 +1,7 @@
 # Domosenso component manifest: installation-diagram (SPEC-102). A diagram of the home's own electrical
 # installation, drawn from a description the home writes. For those who know theirs; it switches nothing.
 id: installation-diagram
-version: 0.1.1
+version: 0.1.4
 summary: A live diagram of the home's electrical installation, drawn from a description in a file
 description_key: meta.description
 photo: null
@@ -18,7 +18,7 @@ integrations:
 
 inputs:
   blocks:                         # what stands in the installation; README, "The description"
-    type: "list[{id, kind: grid | meter | solar | battery | inverter | loads | junction, at: [column, row], label?, items?: list[str], power?: {sum: list[{entity | block, factor?}], min?}, certainty?: measured | calculated | estimated, backed_up?: bool, readings?: list[entity_id], level?: entity_id}]"
+    type: "list[{id, kind: grid | meter | solar | battery | inverter | loads | junction, at: [column, row], label?, items?: list[str], power?: {sum: list[{entity | block, factor?}], min?}, certainty?: measured | calculated | estimated, backed_up?: bool, readings?: list[entity_id], level?: entity_id, peak?: W}]"
     required: true
     example:
       - {id: grid, kind: grid, at: [0, 0], power: {sum: [{entity: sensor.grid_meter_power}]}}
