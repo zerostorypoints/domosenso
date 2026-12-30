@@ -217,3 +217,33 @@ def test_concurrent_settings_change_aborts_all_writes(fresh, clients, capsys, mo
     assert main(['--home', str(fresh), 'start', '--setup-hooks']) == 1
     assert settings.read_text() == '{"theme":"custom"}'
     assert not (fresh / '.codex').exists() and not (fresh / '.ai/agent_workspace.py').exists()
+
+
+def test_global_client_folder_linked_to_project(tmp_path, clients, monkeypatch):
+    home = tmp_path / 'user'
+    home.mkdir()
+    parent = tmp_path / 'workspace'
+    (parent / 'project/.git').mkdir(parents=True)
+    (parent / '.claude').mkdir()
+    (home / '.claude').symlink_to(parent / '.claude')
+    monkeypatch.setenv('HOME', str(home))
+    assert start(monkeypatch, parent, 'yes', options=('--setup-hooks',)) == 1
+    assert not (home / '.claude/settings.json').exists()
+    assert not (parent / '.codex').exists()
+
+
+def test_deleted_partial_hook_is_not_restored_after_prompt(fresh, clients, capsys, monkeypatch):
+    setup(capsys, fresh)
+    assert start(monkeypatch, fresh, 'yes', options=('--setup-hooks',)) == 0
+    settings = fresh / '.claude/settings.json'
+    data = json.loads(settings.read_text())
+    del data['hooks']['PreToolUse']
+    settings.write_text(json.dumps(data))
+
+    def remove_during_prompt(_):
+        settings.unlink()
+        return 'yes'
+
+    monkeypatch.setattr('builtins.input', remove_during_prompt)
+    assert main(['--home', str(fresh), 'start', '--setup-hooks']) == 1
+    assert not settings.exists()

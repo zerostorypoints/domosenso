@@ -67,11 +67,15 @@ def projects(root):
 
 def hook_plan(root, scope):
     """Validate both clients before writing anything. Retain all unrelated settings."""
-    global_dirs = {Path.home().resolve() / name for name in (".codex", ".claude")}
+    global_dirs = {(Path.home() / name).resolve() for name in (".codex", ".claude")}
     global_dirs.update(Path(os.environ[key]).resolve() for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR")
                        if os.environ.get(key))
-    if any(root / name in global_dirs for name in (".codex", ".claude")):
-        raise DomosensoError("select a dedicated project directory outside global client settings")
+    for name in (*SETTINGS.values(), ".codex/config.toml"):
+        path = root / name
+        for folder in global_dirs:
+            personal = folder / path.name
+            if personal.resolve() == path or (path.exists() and personal.is_file() and path.samefile(personal)):
+                raise DomosensoError("select a dedicated project directory outside global client settings")
     parent = scope == "parent"
     changes = {}
     script = root / ".ai/agent_workspace.py"
@@ -86,15 +90,15 @@ def hook_plan(root, scope):
         if script.exists() and script.read_bytes() != source:
             raise DomosensoError("review and reconcile the existing .ai/agent_workspace.py manually")
         if not script.exists():
-            changes[script] = source
+            changes[script] = (None, source)
     config = root / ".codex/config.toml"
     if config.is_symlink():
         raise DomosensoError("review .codex symlinks before installing workspace hooks")
-    original = config.read_bytes() if config.exists() else b""
+    original = config.read_bytes() if config.exists() else None
     try:
-        settings = tomllib.loads(original.decode())
+        settings = tomllib.loads((original or b"").decode())
         if "features" not in settings:
-            changes[config] = original + b"\n[features]\nhooks = true\n"
+            changes[config] = (original, (original or b"") + b"\n[features]\nhooks = true\n")
         elif not isinstance(settings["features"], dict) or settings["features"].get("hooks") is not True:
             raise DomosensoError("review .codex/config.toml and enable features.hooks explicitly")
     except ValueError as exc:
@@ -105,7 +109,8 @@ def hook_plan(root, scope):
         if path.is_symlink():
             raise DomosensoError(error)
         try:
-            settings = json.loads(path.read_text()) if path.exists() else {}
+            original = path.read_bytes() if path.exists() else None
+            settings = json.loads(original) if original is not None else {}
             if not isinstance(settings, dict) or settings.get("disableAllHooks"):
                 raise DomosensoError(error)
             hooks = settings.setdefault("hooks", {})
@@ -125,7 +130,7 @@ def hook_plan(root, scope):
                     raise DomosensoError(error)
                 if not ours:
                     groups.append(group)
-                    changes[path] = (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode()
+                    changes[path] = (original, (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode())
         except (ValueError, OSError) as exc:
             raise DomosensoError(error) from exc
     return changes
@@ -140,7 +145,7 @@ def offer_hooks(root, scope, changes, rep):
     if confirm("Install project hooks? Review trust separately in each client."):
         if kind(root) != scope or hook_plan(root, scope) != changes:
             raise DomosensoError("project settings changed during confirmation. Review and retry setup")
-        for path, data in changes.items():
+        for path, (_, data) in changes.items():
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(data)
     else:
