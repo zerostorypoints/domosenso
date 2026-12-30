@@ -164,7 +164,15 @@ test("Ambient's devices are no buttons and say what an element is of, for its ta
 
 test("a tile says the watts in large and the state below; one without a meter a dash", (t) => {
   const v = show(t, home({ kettle: 2100, extra: one("sonos", "speaker", "playing") })), says = (id, s) => v.el(id).querySelector(s).textContent.replaceAll("\u00a0", " ");
-  assert.deepEqual([says("kettle", ".big"), says("kettle", ".nm"), says("kettle", ".rm")], ["2100 W", v.el("kettle").querySelector(".nm").textContent, "Kitchen"]);
+  assert.deepEqual([says("kettle", ".big"), says("kettle", ".nm"), says("kettle", ".do")], ["2100 W", v.el("kettle").querySelector(".nm").textContent, "Running"]);
   assert.equal(says("sonos", ".big"), "\u2014");
   assert.equal(v.el("sonos").querySelector(".do").textContent, "Playing");
+});
+
+test("a tile with a meter says one hour, the end where it is known, and the cost of the day", (t) => {
+  const P = "sensor.energy_meter_device_w_power", paid = { [P]: { state: "547", attributes: { unit_of_measurement: "W" } }, "sensor.energy_meter_device_w_cost_rate": { state: "0.6", attributes: { unit_of_measurement: "PLN/h" } }, "sensor.energy_meter_device_w_cost": { state: "0.56", attributes: { unit_of_measurement: "PLN" } } };
+  const of = (state, over) => ({ ...home({ extra: one("w", "dryer", state, undefined, { readings: { power: P }, ...over }) }), ...paid }), v = show(t, of("running", { since: iso(14, 0), ends: iso(15, 56) })), names = () => [...v.el("w").querySelectorAll(".fc > span > span")].map((s) => s.textContent);
+  assert.deepEqual(names(), ["ends", "24 h"]);
+  v.update(of("running", { since: iso(14, 0) }));
+  assert.deepEqual(names(), ["started", "24 h"]);
 });

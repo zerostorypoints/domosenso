@@ -108,7 +108,7 @@ test("a machine that tells its phases shows its course: named parts, now and the
   assert.deepEqual([washing.querySelector(".course").hidden, washing.querySelectorAll(".bar[data-parts] i").length], [true, 3]);
 });
 
-test("among more machines each one with a meter keeps its line, on a card and on a tile; one without has none", async (t) => {
+test("among three each one with a meter keeps its line; one without has none", async (t) => {
   const from = new Date(iso(13, 40)) / 1000, history = async (q) => Object.fromEntries(q.entity_ids.map((id) => [id, id === "sensor.p" ? [{ s: "70", lu: from }, { s: "1900", lu: from + 600 }] : []]));
   const line = (v, id) => { const el = v.host.querySelector(`[data-machine="${id}"] .curve`); return el.hidden ? null : plain(el.querySelector(".marks").textContent); };
   const with3 = ctxOf([dishes({ ...bath, readings: { power: "sensor.p" } }), m("washer_2", "ready", bath), m("washer_3", "ready", bath)]);
@@ -116,12 +116,6 @@ test("among more machines each one with a meter keeps its line, on a card and on
   const v = show(with3, t);
   await new Promise((r) => setImmediate(r));
   assert.deepEqual([line(v, "dishwasher"), line(v, "washer_2"), v.host.querySelector(".apl").hasAttribute("data-curves")], ["1960 W70 W", null, true]);
-  const many = ctxOf([dishes({ ...bath, readings: { power: "sensor.p" } }), ...[2, 3, 4, 5, 6, 7].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) }))]);
-  Object.assign(many.hass.states, plug); many.hass.callWS = history;
-  v.page.update(many);
-  await new Promise((r) => setImmediate(r));
-  assert.ok(v.host.querySelector('.apt[data-machine="dishwasher"]'), "a tile now");
-  assert.deepEqual([line(v, "dishwasher"), line(v, "washer_2")], ["1960 W70 W", null]);
 });
 
 test("a history that cannot be read leaves the measured values", async (t) => {
@@ -165,8 +159,6 @@ test("three stand side by side with the text under the picture; portrait has the
 // n machines of a room, the first `on` of them running; kinds repeat, names count.
 const many = (n, on = 0, over = {}) => Array.from({ length: n }, (_, i) => many.one(i, i < on ? "running" : "ready", over));
 many.one = (i, state, over = {}) => m(`x${i}`, state, { ...bath, kind: ["washer", "dryer", "dishwasher"][i % 3], label: `Nr ${i}`, order: i, ...(state === "running" && { since: iso(14, 2), ends: iso(14, 56) }), ...over });
-const names = (v, where) => [...v.host.querySelectorAll(`${where} [data-machine]`)].map((el) => el.dataset.machine);
-const groups = (v) => [".row", ".tiles", ".names"].map((w) => names(v, w));
 const moving = (v) => [...v.host.querySelectorAll("*")].filter((el) => el.shadowRoot?.querySelector("canvas")).length;
 const pressed = (el, type) => el.dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId: 1, isPrimary: true }));
 
@@ -187,118 +179,53 @@ test("a swipe leads through the whole home and its spaces, and round", (t) => {
   assert.deepEqual([went, APPLIANCES.views(ctxOf(many(20)))], [[], 1], "one space: nowhere to go");
 });
 
-test("four to six: what is on is large, what rests a tile with name and state", (t) => {
-  const v = show(ctxOf(many(6, 2)), t);
-  assert.deepEqual([groups(v), v.count(), moving(v)], [[["x0", "x1"], ["x2", "x3", "x4", "x5"], []], "2", 2]);
-  assert.deepEqual([".nm", ".big"].map((s) => v.text("x2", s)), ["Nr 2", "Nie pracuje"]);
-  assert.equal(v.card("x2").getAttribute("aria-label"), "Nr 2, Nie pracuje");
-  assert.ok(v.card("x2").querySelector(".pic").firstElementChild, "a still picture");
-  v.page.update(ctxOf(many(6, 4)));
-  assert.deepEqual([groups(v), moving(v)], [[[], ["x0", "x1", "x2", "x3", "x4", "x5"], []], 0]);
-  assert.deepEqual([".nm", ".big", ".ln"].map((s) => v.text("x0", s)), ["Nr 0", "24 min", "Pracuje · koniec 14:56"]);
-});
-
-test("a tile says what the large card says: the phase, a lost contact, a fault", (t) => {
-  const v = show(ctxOf([many.one(0, "running", { phase: "wash" }), many.one(1, "running", { contact: false }), many.one(2, "error"), many.one(3, "done", { finished: iso(13, 5) }), many.one(4, "paused")]), t);
-  assert.deepEqual(names(v, ".tiles"), ["x2", "x3", "x4", "x0", "x1"]);
-  assert.deepEqual(["x0", "x1", "x2", "x3"].map((id) => [v.text(id, ".big"), v.text(id, ".ln")]), [["24 min", "Pranie · koniec 14:56"], ["24 min", "Pracuje · koniec 14:56 · brak połączenia"], ["Usterka", ""], ["Można wyjąć", "od 13:05"]]);
-  assert.deepEqual(["x0", "x2", "x3"].map((id) => v.card(id).dataset.weight), ["work", "alert", "wait"]);
-});
-
-test("seven and more: the resting by name; above twelve a number, in the right plural", (t) => {
-  const v = show(ctxOf(many(8, 1)), t), number = () => { const el = v.host.querySelector("[data-more]"); return el.hidden ? null : el.textContent.trim(); };
-  assert.deepEqual([groups(v), number()], [[[], ["x0"], ["x1", "x2", "x3", "x4", "x5", "x6", "x7"]], null]);
-  assert.deepEqual([v.card("x1").localName, v.card("x1").textContent.trim(), v.card("x1").getAttribute("aria-label")], ["button", "Nr 1—", "Nr 1, Nie pracuje"]);
-  for (const [n, says] of [[13, "2 nie pracują"], [15, "4 nie pracują"], [16, "5 nie pracuje"], [24, "13 nie pracuje"], [33, "22 nie pracują"]]) {
-    v.page.update(ctxOf(many(n, 1)));
-    assert.deepEqual([names(v, ".names").length, number()], [10, says]);
+test("a room of more than three devices is shown like the whole home: every one with its picture, and never more than four move", (t) => {
+  const v = show(ctxOf(many(3, 3)), t), forms = () => [".ast", ".asr"].map((s) => v.host.querySelectorAll(s).length);
+  assert.deepEqual([v.host.querySelectorAll(".apc").length, moving(v)], [3, 3], "up to three stand large side by side");
+  for (const [n, on, large] of [[4, 1, 1], [7, 2, 2], [6, 5, 5], [9, 0, 9], [20, 14, 5]]) {
+    v.page.update(ctxOf(many(n, on)));
+    assert.deepEqual([v.cards().length, ...forms()], [n, large, n - large], `${n} devices, ${on} on`);
+    assert.ok([...v.host.querySelectorAll("[data-machine] .pic")].every((el) => el.querySelector("*")?.shadowRoot || el.firstElementChild?.firstElementChild), "each with its picture");
+    assert.ok(moving(v) <= 4, `${n} devices, ${on} on: ${moving(v)}`);
   }
-  for (const [lang, says] of [["en", "5 not running"], ["de", "5 nicht in Betrieb"]]) { v.page.update(ctxOf(many(16, 1), { lang })); assert.equal(number(), says); }
-  v.page.update(ctxOf(many(9)));
-  assert.deepEqual([groups(v), number()], [[[], many(9).map((_, i) => `x${i}`), []], null], "all at rest: equal tiles");
-  v.page.update(ctxOf(many(14)));
-  assert.deepEqual([names(v, ".tiles").length, names(v, ".names"), number()], [12, ["x12", "x13"], null]);
+  assert.equal(v.host.querySelector("[data-more], .apn"), null, "none is only a name or a number");
+  v.page.update(ctxOf(many(2, 1)));
+  assert.equal(v.host.querySelectorAll(".apc").length, 2);
 });
 
-test("names that would need more than three rows give way to the number", (t) => {
-  const long = (n) => many(n, 1).map(([id, st]) => [id, { ...st, attributes: { ...st.attributes, label: `Waschmaschine Einliegerwohnung ${st.attributes.order}` } }]);
-  const v = show(ctxOf(long(12), { size: { w: 500, h: 860 } }), t), more = () => v.host.querySelector("[data-more]");
-  assert.deepEqual([names(v, ".names").length, more().textContent.trim()], [1, "10 nie pracuje"]);
-  v.page.update(ctxOf(many(12, 1)));
-  assert.deepEqual([names(v, ".names").length, more().hidden], [11, true]);
-});
-
-test("a machine that starts moves up; the pictures of the others are not mounted anew", (t) => {
-  const v = show(ctxOf(many(6, 1)), t), pic = (id) => v.card(id).querySelector(".pic").firstElementChild;
-  const before = Object.fromEntries(["x0", "x1", "x2", "x3", "x4"].map((id) => [id, pic(id)]));
-  const start = (on, state = "running") => many(6).map((_, i) => many.one(i, on.includes(i) ? state : "ready"));
-  v.page.update(ctxOf(start([0, 5])));
-  assert.deepEqual(groups(v), [["x0", "x5"], ["x1", "x2", "x3", "x4"], []]);
-  for (const id of Object.keys(before)) assert.equal(pic(id), before[id], id);
-  // As tiles in another order they keep their pictures as well.
-  const tiles = (states) => ctxOf(states.map((s, i) => many.one(i, s)));
-  v.page.update(tiles(["running", "running", "running", "running", "ready", "ready"]));
-  const still = pic("x3");
-  v.page.update(tiles(["running", "running", "running", "error", "ready", "ready"]));
-  assert.deepEqual([names(v, ".tiles")[0], pic("x3")], ["x3", still]);
-  assert.equal(pic("x4"), before.x4);
-});
-
-test("never more than three machines move, whatever the room holds", (t) => {
-  const v = show(ctxOf(many(3, 3)), t);
-  for (const [n, on] of [[3, 0], [4, 3], [6, 3], [6, 6], [8, 3], [12, 12], [20, 14]]) { v.page.update(ctxOf(many(n, on))); assert.ok(moving(v) <= 3, `${n} machines, ${on} on: ${moving(v)}`); }
-  assert.equal([...v.host.querySelectorAll(".tiles .pic")].filter((el) => el.firstElementChild?.shadowRoot.querySelector(".frame")).length, 14, "every tile has its picture, however many are on");
-});
-
-test("where three large ones have no room, fewer are; the others tell theirs as tiles", (t) => {
-  const v = show(ctxOf(many(6, 3), { size: { w: 500, h: 860 } }), t);
-  assert.deepEqual(groups(v).map((g) => g.length), [0, 6, 0]);
-  v.page.update(ctxOf(many(6, 3), { size: { w: 800, h: 1280 } }));
-  assert.deepEqual(groups(v).map((g) => g.length), [3, 3, 0]);
-});
-
-test("the focus stays on a machine that changes its place, also into the number", (t) => {
+test("the focus stays on a device that changes its place", (t) => {
   const v = show(ctxOf(many(6, 1)), t), focused = () => document.activeElement?.dataset.machine;
   v.card("x5").focus();
   v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
-  assert.deepEqual([names(v, ".row"), focused()], [["x5"], "x5"]);
+  assert.deepEqual([v.cards()[0], focused()], ["x5", "x5"]);
   v.page.update(ctxOf(many(6)));
   assert.equal(focused(), "x5");
-  v.page.update(ctxOf(many(20).map((_, i) => many.one(i, i === 5 ? "error" : i ? "ready" : "running"))));
-  v.card("x5").focus();
-  v.page.update(ctxOf([...many(20, 1).filter(([id]) => !id.endsWith("x5")), many.one(5, "ready", { order: 99 })]));
-  assert.ok(document.activeElement.hasAttribute("data-more"));
 });
 
 test("nothing changes its place under a finger; after the lift it does, and the words never wait", (t) => {
-  const v = show(ctxOf(many(6, 1)), t), next = ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))), before = groups(v);
-  pressed(v.card("x3"), "pointerdown");
+  const v = show(ctxOf(many(3, 1)), t), next = ctxOf([many.one(0, "ready"), many.one(2, "running")]), before = v.cards();
+  pressed(v.card("x1"), "pointerdown");
   v.page.update(next);
-  assert.deepEqual([groups(v), v.text("x0", ".big"), v.text("x5", ".big")], [before, "Nie pracuje", "24 min"]);
-  // One that is gone keeps its place too, and nothing throws.
-  v.page.update(ctxOf(many(5)));
-  assert.deepEqual(groups(v), before);
-  v.page.update(next);
-  pressed(v.card("x3"), "pointerup");
-  assert.deepEqual(groups(v), before, "the click comes first");
+  // One that is gone keeps its place, and nothing throws.
+  assert.deepEqual([v.cards(), v.text("x2", ".big")], [before, "24 min"]);
+  pressed(v.card("x1"), "pointerup");
+  assert.deepEqual(v.cards(), before, "the click comes first");
   t.mock.timers.tick(400);
-  assert.deepEqual(groups(v), [["x5"], ["x0", "x1", "x2", "x3", "x4"], []]);
-  pressed(v.card("x3"), "pointerdown"); pressed(v.card("x3"), "pointercancel"); t.mock.timers.tick(400);
-  v.page.update(ctxOf(many(6, 1)));
-  assert.deepEqual(groups(v), before);
+  assert.deepEqual(v.cards(), ["x0", "x2"]);
+  pressed(v.card("x0"), "pointerdown"); pressed(v.card("x0"), "pointercancel"); t.mock.timers.tick(400);
+  v.page.update(ctxOf(many(3, 1)));
+  assert.deepEqual(v.cards(), before);
   // Another space is another screen: it does not wait.
-  pressed(v.card("x3"), "pointerdown");
-  v.page.update(ctxOf([...many(6), dishes()], { sub: "kitchen" }));
+  pressed(v.card("x1"), "pointerdown");
+  v.page.update(ctxOf([...many(3), dishes()], { sub: "kitchen" }));
   assert.deepEqual(v.cards(), ["dishwasher"]);
 });
 
-test("every machine opens its sheet, the number its list", (t) => {
-  const v = show(ctxOf(many(6, 1)), t), opened = [], open = (ctx) => Object.assign(ctx, { openSheet: (id) => opened.push(id) });
-  v.page.update(open(ctxOf(many(6, 1))));
-  v.card("x0").click(); v.card("x4").click();
-  v.page.update(open(ctxOf(many(20, 1))));
-  v.card("x0").click(); v.card("x4").click(); v.host.querySelector("[data-more]").click();
-  assert.deepEqual(opened, ["appliance.x0", "appliance.x4", "appliance.x0", "appliance.x4", "appliances.more"]);
+test("every device opens its window, large, as a tile and in the list", (t) => {
+  const v = show(ctxOf(many(3, 1)), t), opened = [], open = (ctx) => Object.assign(ctx, { openSheet: (id) => opened.push(id) });
+  v.page.update(open(ctxOf(many(3, 1)))); v.card("x1").click();
+  v.page.update(open(ctxOf(many(20, 1)))); v.card("x0").click(); v.card("x19").click();
+  assert.deepEqual(opened, ["appliance.x1", "appliance.x0", "appliance.x19"]);
 });
 
 test("of many machines the sentence says what is on, or that nothing is", () => {
@@ -342,7 +269,7 @@ test("more than one space opens with the whole home, as does a space that vanish
 
 test("the whole home: a room's button leads to it, a device opens as in its room", (t) => {
   const went = [], opened = [], ctx = Object.assign(ctxOf([washer(), dryer(), dishes()], { went, config: { helpers: { appliances_motion: "input_select.motion" } } }), { openSheet: (id) => opened.push(id) }), v = show(ctx, t);
-  assert.deepEqual(v.cards().map((id) => v.text(id, v.card(id).matches(".ast") ? ".rm" : ".do")), ["Łazienka", "Kuchnia", "Łazienka"]);
+  assert.deepEqual(v.cards().map((id) => v.card(id).getAttribute("aria-label").split(", ")[1]), ["Łazienka", "Kuchnia", "Łazienka"]);
   v.host.querySelector('[data-view="kitchen"]').click();
   assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
   v.card("dryer").click();
@@ -464,28 +391,28 @@ test("a screen whose areas hold no machine says so", (t) => {
 });
 
 test("two fingers: nothing moves before the last one is lifted", (t) => {
-  const v = show(ctxOf(many(6, 1)), t), before = groups(v), touch = (id, type, pointerId) => v.card(id).dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId }));
-  touch("x3", "pointerdown", 1); touch("x1", "pointerdown", 2);
-  v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
+  const v = show(ctxOf(many(3, 1)), t), before = v.cards(), touch = (id, type, pointerId) => v.card(id).dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId }));
+  touch("x2", "pointerdown", 1); touch("x1", "pointerdown", 2);
+  v.page.update(ctxOf([many.one(0, "ready"), many.one(2, "running")]));
   touch("x1", "pointerup", 2); t.mock.timers.tick(400);
-  assert.deepEqual(groups(v), before);
-  touch("x3", "pointerup", 1); t.mock.timers.tick(400);
-  assert.deepEqual(groups(v)[0], ["x5"]);
+  assert.deepEqual(v.cards(), before);
+  touch("x2", "pointerup", 1); t.mock.timers.tick(400);
+  assert.deepEqual(v.cards(), ["x0", "x2"]);
 });
 
 for (const ends of ["pointerup", "pointercancel"]) {
   test(`quick touches one after the other, each with an id of its own, leave nothing behind: ${ends}`, (t) => {
-    const v = show(ctxOf(many(6, 1)), t), before = groups(v), touch = (type, pointerId) => v.card("x3").dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId, pointerType: "touch" }));
+    const v = show(ctxOf(many(3, 1)), t), before = v.cards(), touch = (type, pointerId) => v.card("x2").dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId, pointerType: "touch" }));
     touch("pointerdown", 2); touch(ends, 2);
     t.mock.timers.tick(283);
     touch("pointerdown", 3);
-    v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
+    v.page.update(ctxOf([many.one(0, "ready"), many.one(2, "running")]));
     t.mock.timers.tick(1000);
-    assert.deepEqual(groups(v), before, "the second is still down");
+    assert.deepEqual(v.cards(), before, "the second is still down");
     touch("pointerup", 3);
-    assert.deepEqual(groups(v), before, "the click comes first");
+    assert.deepEqual(v.cards(), before, "the click comes first");
     t.mock.timers.tick(400);
-    assert.deepEqual(groups(v)[0], ["x5"]);
+    assert.deepEqual(v.cards(), ["x0", "x2"]);
   });
 }
 
@@ -498,42 +425,21 @@ const LOST = {
 for (const [name, end] of Object.entries(LOST)) {
   test(`a finger whose lift never comes does not hold the room for good: ${name}`, (t) => {
     t.after(() => { delete document.hidden; });
-    const v = show(ctxOf(many(6, 1)), t), before = groups(v), touch = (type, pointerId, isPrimary = false) => v.card("x3").dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId, pointerType: "touch", isPrimary }));
+    const v = show(ctxOf(many(3, 1)), t), before = v.cards(), touch = (type, pointerId, isPrimary = false) => v.card("x2").dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId, pointerType: "touch", isPrimary }));
     touch("pointerdown", 2); touch("pointerdown", 3);
-    v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
+    v.page.update(ctxOf([many.one(0, "ready"), many.one(2, "running")]));
     t.mock.timers.tick(1000);
-    assert.deepEqual(groups(v), before);
+    assert.deepEqual(v.cards(), before);
     end(touch); t.mock.timers.tick(400);
-    assert.deepEqual(groups(v)[0], ["x5"]);
+    assert.deepEqual(v.cards(), ["x0", "x2"]);
   });
 }
 
-test("a changed language reaches the tiles and names that are there", (t) => {
+test("a changed language reaches the tiles that are there", (t) => {
   const v = show(ctxOf(many(6, 5)), t), tile = v.card("x5"), said = v.text("x5", ".big");
   v.page.update({ ...ctxOf(many(6, 5)), t: (key) => `<${key}>` });
   assert.equal(v.card("x5"), tile, "the same tile");
   assert.notEqual(v.text("x5", ".big"), said);
-});
-
-test("among more than three a long name has lines of its own; up to three stay as they are", (t) => {
-  const named = (n, on, label) => ctxOf(many(n, on).map(([id, st]) => [id, { ...st, attributes: { ...st.attributes, label: `${label} ${st.attributes.order}` } }]));
-  const v = show(named(6, 3, "Waschmaschine Einliegerwohnung"), t), long = () => v.host.querySelector(".apl").hasAttribute("data-long");
-  assert.equal(long(), true);
-  v.page.update(named(6, 3, "Nr")); assert.equal(long(), false);
-  v.page.update(named(3, 3, "Waschmaschine Einliegerwohnung")); assert.equal(long(), false);
-});
-
-test("tiles are fitted to their size, and again when a word or the size changes", (t) => {
-  let w = 222, h = 202;
-  for (const [k, get] of [["offsetWidth", () => w], ["offsetHeight", () => h]]) { Object.defineProperty(window.HTMLElement.prototype, k, { configurable: true, get }); t.after(() => delete window.HTMLElement.prototype[k]); }
-  const v = show(ctxOf(many(20, 14)), t), tile = v.card("x0"), forms = () => [...new Set([...v.host.querySelectorAll(".tiles .apt")].map((el) => el.dataset.form))];
-  assert.deepEqual([forms(), tile.querySelector(".pic").firstElementChild.hasAttribute("data-part")], [["crop"], true]);
-  const taken = parseFloat(tile.style.getPropertyValue("--tw"));
-  v.page.update(ctxOf(many(20, 14).map(([id, st], i) => [id, i ? st : { ...st, attributes: { ...st.attributes, label: "Waschmaschine UG" } }])));
-  assert.ok(parseFloat(tile.style.getPropertyValue("--tw")) > taken, "the picture gives way to a longer name");
-  w = 575; h = 280;
-  v.page.update(ctxOf(many(20, 14)));
-  assert.deepEqual([forms(), tile.querySelector(".pic").firstElementChild.hasAttribute("data-part")], [["beside"], false]);
 });
 
 // ---- What a device and a room draw (SPEC-117)
@@ -549,26 +455,19 @@ test("every form of a device in its room says its own power, or a dash, and no m
   assert.deepEqual([watts(v, "dishwasher"), watts(v, "dryer")], ["1960 W", "—"], "large cards");
   assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /, 1960 W$/);
   assert.doesNotMatch(all(v), NO_MORE);
-  v.page.update(of([dishes({ ...bath, ...metered }), ...[2, 3, 4, 5].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) }))]));
-  assert.ok(v.host.querySelector('.apt[data-machine="dishwasher"]'), "tiles");
-  assert.deepEqual([watts(v, "dishwasher"), watts(v, "washer_2")], ["1960 W", "—"]);
+  v.page.update(of([dishes({ ...bath, ...metered }), ...[2, 3, 4, 5].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) })), m("dryer", "off", bath)]));
+  assert.ok(v.card("dishwasher").matches(".ast") && v.card("dryer").matches(".asr"), "a tile and a line of the list");
+  assert.deepEqual(["dishwasher", "washer_2", "dryer"].map((id) => v.text(id, ".big")), ["1960 W", "—", "—"]);
   assert.doesNotMatch(all(v), NO_MORE);
-  v.page.update(of([m("dishwasher", "ready", { ...bath, ...metered }), ...[2, 3, 4, 5].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) })), ...[6, 7, 8, 9].map((n) => m(`washer_${n}`, "off", bath))]));
-  const names = [...v.host.querySelectorAll(".apn[data-machine]")].map((el) => el.dataset.machine);
-  assert.ok(names.includes("dishwasher") && names.length > 1, "names of what rests");
-  assert.deepEqual([watts(v, "dishwasher"), watts(v, names.find((n) => n !== "dishwasher"))], ["1960 W", "—"]);
 });
 
-test("where costs are counted every form says what the device costs an hour, below its power", (t) => {
+test("where costs are counted a large card says what the device costs an hour, below its power", (t) => {
   const P = "sensor.energy_meter_device_dishwasher_power", R = "sensor.energy_meter_device_dishwasher_cost_rate", paid = { [P]: val("1800", "W"), [R]: val("2.15", "PLN/h") };
   const cost = (v, id) => { const el = v.card(id).querySelector(".ct"); return el && !el.hidden ? plain(el.textContent) : null; }, of = (list) => { const ctx = ctxOf(list); Object.assign(ctx.hass.states, paid); return ctx; };
   const dish = dishes({ ...bath, readings: { power: P } }), v = show(of([dish, dryer()]), t);
   assert.deepEqual([cost(v, "dishwasher"), cost(v, "dryer"), watts(v, "dryer")], ["2,15 zł/h", null, "—"], "large cards");
   assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /, 1800 W, 2,15 zł\/h$/);
   assert.ok(v.page.entities.includes(R));
-  v.page.update(of([dish, ...[2, 3, 4, 5].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) }))]));
-  assert.ok(v.host.querySelector('.apt[data-machine="dishwasher"]'), "tiles");
-  assert.deepEqual([cost(v, "dishwasher"), cost(v, "washer_2")], ["2,15 zł/h", null]);
 });
 
 test("the power stands in the same place on a card alone in its room, measured or not, and once", (t) => {
@@ -605,7 +504,7 @@ test("an open room is called by its name and has its sum beside it; the whole ho
   assert.ok(v.page.entities.includes("sensor.energy_home_power"));
 });
 
-test("beside the cost a small sun says where the electricity comes from, on every form", (t) => {
+test("beside the cost of a large card a small sun says where the electricity comes from", (t) => {
   const P = "sensor.energy_meter_device_dishwasher_power", paid = { [P]: val("1800", "W"), "sensor.energy_meter_device_dishwasher_cost_rate": val("2.15", "PLN/h"), [`${P}_green`]: val("1800", "W") };
   const sun = (v, id) => v.card(id).querySelector(".ct .sun")?.dataset.sun ?? null, of = (list, more = {}) => { const ctx = ctxOf(list); Object.assign(ctx.hass.states, paid, more); return ctx; };
   const dish = dishes({ ...bath, readings: { power: P } }), v = show(of([dish, dryer()]), t);
@@ -614,8 +513,4 @@ test("beside the cost a small sun says where the electricity comes from, on ever
   assert.ok(v.page.entities.includes(`${P}_green`));
   v.page.update(of([dish, dryer()], { [`${P}_green`]: val("0", "W") }));
   assert.equal(sun(v, "dishwasher"), "none", "it follows the sun");
-  v.page.update(of([dish, ...[2, 3, 4, 5].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) }))]));
-  assert.ok(v.host.querySelector('.apt[data-machine="dishwasher"]'), "tiles");
-  assert.deepEqual([sun(v, "dishwasher"), sun(v, "washer_2")], ["full", null]);
-  assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /ze słońca$/);
 });

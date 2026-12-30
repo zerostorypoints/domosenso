@@ -1,10 +1,10 @@
 {
   "meta": {
-    "description": "Pokazuje, czy pralka, suszarka i zmywarka pracują, co robią, od kiedy, kiedy skończą i czy pranie czeka na wyjęcie. Sprzęt z łącznością zgłasza to sam; pozostałe rozpoznaje po poborze prądu z własnego gniazdka. O głośniku mówi, czy gra, o klimatyzatorze, w jakim jest trybie. Niczego nie przełącza.",
+    "description": "Pokazuje, czy pralka, suszarka i zmywarka pracują, co robią, od kiedy, kiedy skończą i czy pranie czeka na wyjęcie, a także jak daleko jest drukarka 3D. Sprzęt z łącznością zgłasza to sam; pozostałe rozpoznaje po poborze prądu z własnego gniazdka. O głośniku mówi, czy gra, o klimatyzatorze, w jakim jest trybie. Niczego nie przełącza.",
     "assistant": {
       "explain": {
         "title": "O sprzęcie AGD",
-        "description": "Komponent ma po jednym sensorze dla pralki, suszarki, zmywarki, głośnika i klimatyzatora: czy pracuje lub gra, na jakim jest etapie lub w jakim trybie, kiedy zaczął i skończy oraz czy czeka na opróżnienie. Nie wysyła żadnych poleceń. Zainstalowane metadane nie pokazują bieżących odczytów.",
+        "description": "Komponent ma po jednym sensorze dla pralki, suszarki, zmywarki, drukarki 3D, głośnika i klimatyzatora: czy pracuje lub gra, na jakim jest etapie lub w jakim trybie, kiedy zaczął i skończy oraz czy czeka na opróżnienie. Nie wysyła żadnych poleceń. Bieżących odczytów tu nie pokazuje.",
         "examples": [
           "Co robi komponent sprzętu AGD?"
         ]

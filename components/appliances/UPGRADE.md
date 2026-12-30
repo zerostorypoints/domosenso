@@ -1,5 +1,10 @@
 # appliances: upgrade notes
 
+## 0.12.0
+
+Nothing to do. New (SPEC-121): the kind `printer_3d`, a 3D printer that reports its state, with `print` for its progress, time left, layers, stage and job. Take `ramka` 0.84.0 with it: an older one has no name and no
+picture for it. A printer under `status.printer` of `ramka` may stay; the overview then shows this one instead.
+
 ## 0.11.0
 
 Nothing to do. New (SPEC-116): the kind `battery`, by a power whose sign tells whether it gives (above zero) or charges: `charging`, `discharging` or `idle` (Ramka shows them from 0.80.0), and how full it is (`readings.level`). Take `energy-meter` 0.6.0 and `energy` 0.14.0

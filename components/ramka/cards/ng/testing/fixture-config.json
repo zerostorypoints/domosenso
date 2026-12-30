@@ -35,6 +35,7 @@
     "photo_shadow": "input_select.ramka_ng_wall_photo_shadow",
     "event_preview": "input_select.ramka_ng_wall_event_preview",
     "hidden": "input_text.ramka_ng_wall_hidden",
+    "overview_hidden": "input_text.ramka_ng_wall_overview_hidden",
     "theme": "input_select.ramka_ng_wall_theme",
     "font": "input_select.ramka_ng_wall_font",
     "look": "input_select.ramka_ng_wall_look",

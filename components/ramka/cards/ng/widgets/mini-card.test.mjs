@@ -34,7 +34,7 @@ test("event widget shows dash for unavailable", () => {
 test("playing shows the cover and the title", () => {
   const host = hostOf();
   const w = playing.mount(host, ctxOf(demoHass()), { player: "media_player.living" });
-  assert.equal(text(host), "Playing Slow Tide");
+  assert.equal(text(host), "The Quiet Meridian Slow Tide");
   assert.equal(host.shadowRoot.querySelector("img").getAttribute("src"), "http://ha.local/api/media_player_proxy/x");
   assert.equal(host.dataset.go, "music");
   w.update(ctxOf(demoHass({ "media_player.living": { state: "paused", attributes: { media_title: "Slow Tide" } } })));
@@ -74,12 +74,16 @@ test("a position or volume change patches the progress, the cover stays", () => 
   w.destroy();
 });
 
-test("far, paused and playing patch the label without a new cover", () => {
+test("the small card's grey line is the artist; without one it says playing or paused, and keeps its cover", () => {
   const host = hostOf();
   const w = playing.mount(host, ctxOf(demoHass()), { player: "media_player.living" });
-  const cover = host.shadowRoot.querySelector("img.cover");
   const base = demoHass().states["media_player.living"];
-  w.update(ctxOf(demoHass({ "media_player.living": { ...base, state: "paused" } })));
+  assert.equal(text(host), `${base.attributes.media_artist} ${base.attributes.media_title}`);
+  const cover = host.shadowRoot.querySelector("img.cover");
+  const say = (state) => w.update(ctxOf(demoHass({ "media_player.living": { ...base, state, attributes: { ...base.attributes, media_artist: undefined } } })));
+  say("playing");
+  assert.equal(text(host), "Playing Slow Tide");
+  say("paused");
   assert.equal(text(host), "Paused Slow Tide");
   assert.equal(host.shadowRoot.querySelector("img.cover"), cover);
 });

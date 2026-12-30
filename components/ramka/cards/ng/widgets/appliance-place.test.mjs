@@ -49,13 +49,23 @@ test("lines break at spaces only", () => {
   assert.deepEqual([linesOf("a b", 10, 100, one), linesOf("a b", 10, 25, one), linesOf("a", 10, 5, one)], [1, 2, Infinity]);
 });
 
-const PX = { nm: [15, 21], st: [13, 18], sub: [13, 15], big: [20, 64] };
-const said = (over) => ({ name: "Dishwasher", room: "Kitchen", large: "1960\u00a0W", state: "Rinsing", more: "ends 21:37 \u00b7 since 20:02", cost: ["2.14\u00a0/h", "24 h: 1.15"], ...over });
-test("the watts are the largest of a tile's words; where it is low, what matters least goes first", () => {
-  const roomy = wordsIn([{ ...said(), left: 330 }], { h: 360 }, PX, about), low = wordsIn([{ ...said(), left: 200 }], { h: 126 }, PX, about);
-  assert.equal(roomy.level, 0);
-  assert.ok(roomy.big > 2 * roomy.nm && low.level > 0 && low.big > low.nm, JSON.stringify([roomy, low]));
-  assert.ok(roomy.sub <= roomy.nm);
+const PX = { nm: [14, 18], sub: [13, 16], big: [24, 64], val: [15, 24], cap: [13, 14] };
+const said = (over) => ({ name: "Dishwasher", room: "Kitchen", large: "1960\u00a0W", state: "Rinsing", facts: [{ value: "24\u00a0min", label: "left" }, { value: "21:37", label: "ends" }, { value: "1.15", label: "24 h" }], ...over });
+test("the watts are the largest of a tile's words, the numbers under them larger than their names", () => {
+  const roomy = wordsIn([{ ...said(), left: 330 }], { h: 360 }, PX, about);
+  assert.deepEqual([roomy.beside, roomy.bare, roomy.counts], [false, false, [3]]);
+  assert.ok(roomy.big > 1.4 * roomy.val && roomy.val > 1.2 * roomy.cap && roomy.val > roomy.nm, JSON.stringify(roomy));
+});
+test("in a low tile the numbers stand beside the watts, then fewer of them, from the end; all of it stays in the tile", () => {
+  assert.equal(wordsIn([{ ...said(), left: 400 }], { h: 112 }, PX, about).beside, true);
+  const counts = [420, 330, 260, 200, 150].map((left) => wordsIn([{ ...said(), left }], { h: 200 }, PX, about).counts[0]);
+  assert.deepEqual(counts, [...counts].sort((a, b) => b - a));
+  assert.ok(counts[0] === 3 && counts.at(-1) < 3, String(counts));
+  for (let h = 100; h < 420; h += 5) for (let left = 150; left < 460; left += 10) {
+    const at = wordsIn([{ ...said(), left }], { h }, PX, about), row = at.counts[0] ? at.val * 1.15 + at.cap * 1.25 : 0;
+    const high = at.nm * 1.22 + (at.bare ? 0 : at.sub * 1.22) + (at.beside ? Math.max(row, at.big * 1.05) : row + at.big * 1.05);
+    assert.ok(high <= h - 2 * at.pad + 1, `${left}x${h}: ${high} ${JSON.stringify(at)}`);
+  }
 });
 
 test("tiles of one size have words of one size: those of the one with the least room", () => {
@@ -64,7 +74,7 @@ test("tiles of one size have words of one size: those of the one with the least 
 });
 
 test("a long word says how much of the tile it cannot do without", () => {
-  const need = (name) => needOf(said({ name, large: "1\u00a0W", state: "On" }), { h: 172 }, PX, about);
+  const need = (name) => needOf(said({ name, large: "1\u00a0W", state: "On", facts: [] }), { h: 172 }, PX, about);
   assert.ok(need("Einliegerwohnungsgeschirrspüler") > need("TV"));
   assert.equal(need("TV one two three"), need("TV three one two"), "the longest word, not the whole name");
 });

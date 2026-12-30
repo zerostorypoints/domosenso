@@ -170,6 +170,11 @@
     entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
   data:
     value: ""
+- action: input_text.set_value
+  target:
+    entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_overview_hidden
+  data:
+    value: ""
 - action: input_select.select_option
   target:
     entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_theme
@@ -1221,6 +1226,11 @@ input_text:
   [[ p ]]_ng_[[ ng.id ]]_hidden:
     name: [[ named(' ng ' ~ ng.label ~ ' hidden') ]]
     icon: mdi:eye-off
+    max: 255
+  # The parts left out of this screen's overview in Ambient, comma-separated; empty = every part (SPEC-111).
+  [[ p ]]_ng_[[ ng.id ]]_overview_hidden:
+    name: [[ named(' ng ' ~ ng.label ~ ' overview hidden') ]]
+    icon: mdi:view-dashboard-edit
     max: 255
 [%- endfor %]
 [%- endif %]

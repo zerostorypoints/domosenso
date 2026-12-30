@@ -18,6 +18,7 @@ import { applianceCss } from "../design/tokens.js";
 import { kindOf as factsOf } from "./appliance-kinds.js";
 import { KITCHEN_CSS, KITCHEN_MOVES, bubblesHtml, embersHtml, steamHtml, tankEmberHtml } from "./appliance-kitchen.js";
 import { plainPicture } from "./appliance-plain.js";
+import { PLACES, PRINTER_CSS, PRINTER_MOVES, cutOf, headAt, liftOf } from "./appliance-printer.js";
 
 const BLEND = 500;                 // ms from one state to the next
 const PAINT = 1000 / 30 - 3;       // ms between two paintings of the canvas, a little less than 30 a second
@@ -215,7 +216,7 @@ export function mountMachine(host, options) {
   };
   const picture = (name, classes, parent, label = name) => {
     const img = layer("img", label, classes, parent);
-    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "cooker-inside", "oven-inside", "kettle-inside", "water-heater-inside", "floor-heating-glow", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
+    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "cooker-inside", "oven-inside", "kettle-inside", "water-heater-inside", "floor-heating-glow", "printer-inside", "printer-bed", "printer-head", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
     img.addEventListener("error", () => {
       // An error of a picture that has been replaced says nothing about the new ones.
       if (img.getRootNode() !== root) return;
@@ -233,9 +234,9 @@ export function mountMachine(host, options) {
     kind = kindOf(opts.machine);
     failed = noOpen = false; lost = [];
     delete el.dataset.failed;
-    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker", bowl = kind === "cooker", oven = kind === "oven", kettle = kind === "kettle", tank = kind === "water-heater";
+    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker", bowl = kind === "cooker", oven = kind === "oven", kettle = kind === "kettle", tank = kind === "water-heater", printer = kind === "printer";
     const style = document.createElement("style");
-    style.textContent = `${CSS}\n${TONES}${geo.screen ? `\n${screenCss(TV_HIGH)}.frame[data-screen] { margin-left: calc(${TV_HIGH} * -.4); }${DRIFT_CSS}` : ""}${Object.hasOwn(OWN, kind) ? KITCHEN_CSS + KITCHEN_MOVES : ""}`;
+    style.textContent = `${CSS}\n${TONES}${geo.screen ? `\n${screenCss(TV_HIGH)}.frame[data-screen] { margin-left: calc(${TV_HIGH} * -.4); }${DRIFT_CSS}` : ""}${Object.hasOwn(OWN, kind) ? KITCHEN_CSS + KITCHEN_MOVES : ""}${printer ? PRINTER_CSS + PRINTER_MOVES : ""}`;
     const frame = document.createElement("div");
     frame.className = "frame";
     // Nothing is seen before the machine's own picture: else its drum would hang in the air.
@@ -285,6 +286,13 @@ export function mountMachine(host, options) {
       picture("water-heater-inside", "fill", hole);
       L.tank = layer("div", "water", "water tank", hole);
       L.embers = layer("div", "embers", "embers", hole); L.embers.innerHTML = tankEmberHtml();
+    } else if (printer) {
+      picture("printer-inside", "chamber", hole);
+      L.lift = layer("div", "lift", "lift", hole);
+      Object.assign(picture("printer-bed", "bed", L.lift).style, PLACES.bed);
+      L.print = picture("printer-print", "print", L.lift); Object.assign(L.print.style, PLACES.print);
+      L.head = picture("printer-head", "head", hole); Object.assign(L.head.style, PLACES.head);
+      grow();
     } else if (speaker) L.cone = picture("speaker-woofer", "fill cloth", hole);
     else {
       L.drum = picture("drum", "fill drum", hole);
@@ -302,7 +310,7 @@ export function mountMachine(host, options) {
     if (dish) layer("i", "lamp", "fill lamp", hole);
     paint = null;
     // Neither water nor steam: nothing tells of them.
-    const wet = !speaker && !bowl && !oven && !kettle && !tank;
+    const wet = !speaker && !bowl && !oven && !kettle && !tank && !printer;
     if (wet) L.live = layer("canvas", "live", "fill live", hole);
     // The rack's picture is square, the window is not.
     if (wet) paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
@@ -320,6 +328,12 @@ export function mountMachine(host, options) {
     if (geo.spout) steamAt(shake, "spout", spoutBox(geo));
     L.pause = layer("i", "pause", "pause", hole);
     resize();
+  }
+  // The bed and what is printed of the print, by the percent.
+  function grow() {
+    const lift = liftOf(opts.machine), cut = cutOf(opts.machine);
+    if (L.lift.style.transform !== lift) L.lift.style.transform = lift;
+    if (L.print.style.clipPath !== cut) L.print.style.clipPath = cut;
   }
   function steamAt(parent, from, box) {
     L.steam = place(layer("div", "steam", "steam", parent), ...box);
@@ -497,6 +511,7 @@ export function mountMachine(host, options) {
     if (failed || kindOf(seen) !== kind) { build(); first = true; }
     el.dataset.size = opts.size;
     if (L?.charge) L.charge.style.height = `${seen.level ?? 0}%`;
+    if (L?.lift) grow();
     const door = isOpen(seen);
     const middle = middleOf(GEOMETRY[`${kindOf(seen)}-closed`], blows(next)).toFixed(4), was = el.style.getPropertyValue("--mid");
     if (!first && !losing && !resting() && (door !== el.hasAttribute("data-open") || (was && was !== middle))) {
@@ -541,7 +556,7 @@ export function mountMachine(host, options) {
     if (scene !== "paused") { frameAt(scene, time, motion, target); return; }
     frameAt(held, 0, "still", target);
     frameAt(held, heldTime, motion, aside);
-    target.water = aside.water; target.foam = aside.foam; target.mist = aside.mist; target.spray = 0;
+    target.water = aside.water; target.foam = aside.foam; target.mist = aside.mist; target.spray = 0; target.head = aside.head;
     frameAt("paused", 0, motion, aside);
     target.dim = aside.dim; target.glow = aside.glow; target.pause = aside.pause; target.drum = 0;
   }
@@ -602,6 +617,8 @@ export function mountMachine(host, options) {
       if (moved(L.shake, f.shake)) L.shake.style.transform = f.shake ? `translate(${f.shake.toFixed(2)}px,${(f.shake * -.4).toFixed(2)}px)` : "none";
     } else if (L.food) {
       fade(L.food, load); if (L.stew) turn(L.stew, angle % 360);
+    } else if (L.head) {
+      if (moved(L.head, f.head)) L.head.style.transform = headAt(f.head);
     } else if (L.cone) {
       if (moved(L.cone, f.cone)) L.cone.style.transform = `scale(${(1 + CONE * f.cone).toFixed(4)})`;
     } else if (L.flap) {
@@ -693,7 +710,7 @@ export function mountMachine(host, options) {
 }
 
 function copy(out, f) {
-  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air", "screen", "steam", "ember"]) out[key] = f[key];
+  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air", "screen", "steam", "ember", "head"]) out[key] = f[key];
   const a = out.laundry, b = f.laundry;
   Object.assign(a, { x: b.x, y: b.y, turn: b.turn, squash: b.squash, ring: b.ring });
   a.pieces.forEach((p, i) => Object.assign(p, b.pieces[i]));

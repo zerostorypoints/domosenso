@@ -75,7 +75,6 @@ export function tabletCases() {
 export const KNOWN = {
   "page-controls-plan": ["cut", "small"],
   "page-energy-installation": ["small", "tiny"],
-  "page-appliances": ["small"],
 };
 const pageOf = (name) => name.replace(/-\d+x\d+$/, "");
 

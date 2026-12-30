@@ -185,34 +185,6 @@ export function fitter(host, { far = false } = {}) {
   return { width: ruler.width, set(list, o = {}) { cards = list; strip = !!o.strip; fit(); }, fit, destroy() { seen?.disconnect(); ruler.remove(); document.fonts?.removeEventListener?.("loadingdone", again); } };
 }
 
-// A machine at rest as its name; its state is a word of its own only where it is no plain rest.
-export const NAME_CSS = `
-.apn { min-width: 0; min-height: var(--h-ctl); max-width: 100%; margin: 0; padding: 0 16px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--divider); color: var(--muted); font: inherit; font-size: var(--t-lead); text-align: left;
-  display: flex; align-items: center; gap: 8px; }
-.apn .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.apn .st { flex: none; color: var(--faint); }
-.apn .pw { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.apn .pw i { font-style: normal; font-size: .82em; }
-`;
-export function nameOf(tag, machine) {
-  const el = document.createElement(tag);
-  if (tag === "button") el.type = "button";
-  el.className = "apn";
-  el.innerHTML = '<span class="nm"></span><span class="st"></span><span class="pw"></span>';
-  const [nm, st, pw] = el.children;
-  return { el,
-    write(ctx, m, now) {
-      const s = lines(ctx, m, now);
-      text(nm, m.name);
-      const beside = besideName(ctx, m);
-      text(st, beside); watts(pw, s.power);
-      const label = [m.name, beside || s.big, ...(isKnown(s.power) ? [s.power] : [])].join(", ");
-      if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
-    },
-    destroy() { el.remove(); },
-  };
-}
-
 // "8 not running": in the plural form of the language, from its own keys.
 export function restingCount(ctx, machines) {
   const count = machines.length;

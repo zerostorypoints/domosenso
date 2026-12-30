@@ -234,6 +234,8 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", a
             world[ROLES[role]] = (word, {})
         if role == "power":
             world["sensor.p"] = (str(word), {"unit_of_measurement": unit})
+        if role == "error":  # a print error: Bambu Lab's code for a cancelled task, or another
+            world["binary_sensor.err"] = ("off" if word == "off" else "on", {"code": {"on": "0300_400C", "jam": "0300_8001"}.get(word)})
         if role == "reading":
             world["sensor.meter"] = (str(word), {})
         if role in registry:
@@ -1689,3 +1691,122 @@ def test_a_coffee_machine_says_which_type_it_is(tmp_path, known):
 def test_a_type_that_does_not_exist_is_refused(tmp_path):
     with pytest.raises(RenderError, match="type must be automatic or portafilter"):
         render(tmp_path, [{"id": "coffee", "kind": "coffee_machine", "type": "drip", "power": {"entity": "sensor.p"}}])
+
+
+# ---- A 3D printer (SPEC-121)
+
+PRINTER = {"id": "printer", "kind": "printer_3d", "state": "sensor.w_state"}
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"state": None}, "needs state"),
+    ({"state": None, "power": {"entity": "sensor.p"}}, "a printer_3d has no power"),
+    ({"starts": "sensor.x"}, "a printer_3d has no starts"),
+    ({"phase": "sensor.x"}, "a printer_3d has no phase"),
+    ({"program": "select.x"}, "a printer_3d has no program"),
+    ({"buttons": {"start": "button.x"}}, "buttons.start is not known"),
+    ({"print": ["sensor.x"]}, "print must be a mapping"),
+    ({"print": {"nozzle": "sensor.x"}}, "print.nozzle is not known; use progress, remaining, layer, layers, stage, task, error"),
+    ({"print": {"progress": "42"}}, "print.progress must be an entity id"),
+    ({"states": {"delayed": ["x"]}}, "states has no 'delayed'"),
+])
+def test_a_printer_refuses(tmp_path, change, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        render(tmp_path, [drop_none({**PRINTER, **change})])
+
+
+def test_only_a_printer_prints(tmp_path):
+    with pytest.raises(RenderError, match="a washer has no print"):
+        render(tmp_path, [{**WASHER, "print": {"progress": "sensor.x"}}])
+
+
+def printed(*words, until=0, **more):
+    """A printer's words, a minute and a half apart."""
+    return [(1, "boot", None), *[(0 if i == 0 else 90 * i, "state", w) for i, w in enumerate(words)]]
+
+
+def test_a_print(tmp_path):
+    seen = play(tmp_path, PRINTER, printed("idle", "prepare", "running", "pause", "running", "finish"))
+    assert states_of(seen) == ["ready", "running", "paused", "running", "done"]
+    assert attribute(seen, "phase") == [None, "prepare", "print", None, "print", None]  # a pause is no phase
+    assert after(seen, 90)[1]["phase"] == "prepare"
+    assert after(seen, 300)[1]["since"] == at(90).isoformat()
+    assert seen[-1][2]["last_run"] == {"since": at(90).isoformat(), "finished": at(450).isoformat()}
+
+
+def test_the_print_names_its_entities(tmp_path):
+    seen = play(tmp_path, {**PRINTER, "print": {"progress": "sensor.pct", "task": "sensor.task"}}, printed("idle"))
+    assert seen[-1][2]["print"] == {"entity": "sensor.w_state", "progress": "sensor.pct", "task": "sensor.task"}
+
+
+def test_only_a_printer_has_the_attribute(tmp_path):
+    assert "print" not in block_of(render(tmp_path, [WASHER]))[1]["attributes"]
+
+
+def test_after_a_failed_print_the_next_is_a_new_one(tmp_path):
+    seen = play(tmp_path, PRINTER, printed("idle", "running", "failed", "running"))
+    assert states_of(seen) == ["ready", "running", "error", "running"]
+    assert seen[-1][2]["since"] == at(270).isoformat()
+
+
+@pytest.mark.parametrize("word", ["offline", "unavailable", "unknown"])
+def test_a_print_goes_on_over_a_lost_network(tmp_path, word):
+    seen = play(tmp_path, PRINTER, printed("idle", "running", word, word, word, "running"))
+    assert states_of(seen) == ["ready", "running", "offline", "running"]
+    assert seen[-1][2]["since"] == at(90).isoformat()
+
+
+def test_a_restarted_printer_ends_nothing(tmp_path):
+    log = []
+    assert states_of(play(tmp_path, PRINTER, printed("offline", "init", "finish"), log=log)) == ["offline", "ready"]
+    assert log == []
+
+
+def test_a_cancelled_print_is_no_error(tmp_path):
+    a = {**PRINTER, "print": {"error": "binary_sensor.err"}}
+    events = printed("idle", "running", "failed")
+    events += [(183, "error", "on"), (400, "error", "off")]
+    seen = play(tmp_path, a, events, until=300)
+    assert states_of(seen) == ["ready", "running", "error", "ready"]
+    assert when(seen, "ready") == at(1) and seen[-1][1] == "ready"
+
+
+def test_a_failed_print_asks_for_twelve_hours(tmp_path):
+    seen = play(tmp_path, PRINTER, printed("idle", "running", "failed"), until=13 * 3600)
+    assert states_of(seen) == ["ready", "running", "error", "ready"]
+    assert timedelta(hours=12) <= seen[-1][0] - at(180) <= timedelta(hours=12, minutes=1)
+    away = [*printed("idle", "running", "failed"), (4000, "state", "unavailable"), (9000, "state", "failed")]
+    seen = play(tmp_path, PRINTER, away, until=13 * 3600)
+    assert states_of(seen) == ["ready", "running", "error", "offline", "error", "ready"]
+    assert seen[-1][0] - at(180) <= timedelta(hours=12, minutes=1), "counted from the failure"
+
+
+@pytest.mark.parametrize("before, after_it", [("off", "on"), ("on", "off")])
+def test_the_door_ends_a_failed_print(tmp_path, before, after_it):
+    a = {**PRINTER, "door": "binary_sensor.w_door"}
+    seen = play(tmp_path, a, [*printed("idle", "running", "failed"), (2, "door", before), (600, "door", after_it)], until=300)
+    assert states_of(seen) == ["ready", "running", "error", "ready"]
+    assert when(seen, "running") == at(90) and at(600) in [m for m, s, _ in seen if s == "ready"]
+
+
+@pytest.mark.parametrize("words", [("failed",), ("unavailable", "failed")])
+def test_an_old_failure_is_no_news_on_the_first_day(tmp_path, words):
+    assert "error" not in states_of(play(tmp_path, PRINTER, printed(*words), until=300))
+
+
+def test_a_print_that_ends_with_an_open_door_is_done(tmp_path):
+    a = {**PRINTER, "door": "binary_sensor.w_door"}
+    events = [*printed("idle", "running"), (2, "door", "off"), (200, "door", "on"), (900, "state", "finish")]
+    seen = play(tmp_path, a, events, until=3 * 3600)
+    assert states_of(seen) == ["ready", "running", "done", "ready"]
+    assert timedelta(hours=2) <= seen[-1][0] - at(900) <= timedelta(hours=2, minutes=1)
+    seen = play(tmp_path, a, [*events, (1500, "door", "off")], until=60)
+    assert states_of(seen) == ["ready", "running", "done", "ready"], "somebody closed it"
+    seen = play(tmp_path, a, [*printed("idle", "running"), (2, "door", "off"), (900, "state", "finish"), (1500, "door", "on")], until=60)
+    assert states_of(seen) == ["ready", "running", "done", "ready"], "somebody opened it"
+
+
+def test_another_error_stays_one(tmp_path):
+    a = {**PRINTER, "print": {"error": "binary_sensor.err"}}
+    seen = play(tmp_path, a, [*printed("idle", "running", "failed"), (183, "error", "jam")], until=300)
+    assert states_of(seen)[-1] == "error"

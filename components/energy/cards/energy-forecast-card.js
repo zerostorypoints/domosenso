@@ -70,14 +70,14 @@ const CSS = `
 /* What was made stands in the outline of its forecast, or over it. */
 .h .col .both { flex: none; position: relative; width: 100%; max-width: 64px; }
 .h .col .both i { position: absolute; inset: auto 0 0; max-width: none; background: var(--full); border: 0; }
-.h .col .both i[data-told] { background: none; border: 2px solid color-mix(in oklab, var(--full) 60%, var(--card-bg)); border-bottom: 0; }
+.h .col .both i[data-told] { background: none; border: 2px solid color-mix(in oklab, var(--full) 60%, var(--card-tone)); border-bottom: 0; }
 .h[data-made] b { color: var(--text); }
 /* A long number may lie on the next bar. */
-.h .col > b { position: relative; z-index: 1; text-shadow: 0 0 2px var(--card-bg), 0 0 3px var(--card-bg), 0 0 4px var(--card-bg), 0 0 5px var(--card-bg); }
+.h .col > b { position: relative; z-index: 1; text-shadow: 0 0 2px var(--card-tone), 0 0 3px var(--card-tone), 0 0 4px var(--card-tone), 0 0 5px var(--card-tone); }
 .h[data-tap] { cursor: pointer; } .h[data-on] { border-radius: 6px; background: var(--chip); }
 .hours[data-many] { gap: 2px; } .hours[data-many] .h b { font-weight: 400; }
 .key { display: flex; gap: 18px; margin-top: 8px; font-size: var(--f-cap); color: var(--muted); } .key span { display: flex; align-items: center; gap: 7px; }
-.key i { width: 12px; height: 10px; border-radius: 2px; background: var(--full); } .key i[data-told] { background: none; border: 2px solid color-mix(in oklab, var(--full) 60%, var(--card-bg)); }
+.key i { width: 12px; height: 10px; border-radius: 2px; background: var(--full); } .key i[data-told] { background: none; border: 2px solid color-mix(in oklab, var(--full) 60%, var(--card-tone)); }
 .key button { display: flex; align-items: center; gap: 7px; min-height: 44px; margin: -12px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .key svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .zoom { flex: none; margin: -10px -8px -10px auto; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; align-self: center; }

@@ -2,10 +2,11 @@
 // (widgets/appliance.js) as they are when nothing turns, without its loop, its canvases and its digits. The picture
 // stays as it is while the state's look does, and a new one takes over only when it can be drawn. The caller writes name and state, which are there without it too.
 import { GEOMETRY } from "../art/appliances/geometry.js";
-import { HEAP, blows, filled, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
+import { HEAP, blows, filled, frameAt, grown, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
 import { applianceCss } from "../design/tokens.js";
 import { kindOf } from "./appliance-kinds.js";
 import { plainPicture } from "./appliance-plain.js";
+import { PLACES, PRINTER_CSS, cutOf, headAt, liftOf } from "./appliance-printer.js";
 import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, middleOf, screenCss, cupSteam, spoutBox } from "./appliance.js";
 import { KITCHEN_CSS, bubblesHtml, embersHtml, steamHtml, tankEmberHtml } from "./appliance-kitchen.js";
 
@@ -35,7 +36,7 @@ img, i { position: absolute; display: block; margin: 0; }
 :host([data-part="square"]) { --end: linear-gradient(to bottom, black 58%, transparent 96%); -webkit-mask-image: var(--end); mask-image: var(--end); }
 .in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
 ${FOOD_CSS}.food img { width: 100%; height: 100%; }
-${KITCHEN_CSS}.bubble { transform: scale(var(--size)); }
+${PRINTER_CSS}${KITCHEN_CSS}.bubble { transform: scale(var(--size)); }
 .standby { background: var(--app-standby); }
 .lamp { mix-blend-mode: overlay; left: 0; top: 0; width: 100%; height: 100%; background: var(--app-lamp); }
 .lamp[data-warm] { background: var(--app-lamp-warm); }
@@ -85,6 +86,12 @@ function html(machine, scene) {
     const hole = img("water-heater-inside", "in") + (filled(machine) ? '<div class="water tank"></div>' : "") + (f.ember ? `<div class="embers">${tankEmberHtml()}</div>` : "");
     return `<div class="frame"><div class="hole" style="${box(...at)}">${hole}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i></div>${img(`${picture}-closed`, "body")}${lamp()}${display}</div>`;
   }
+  if (picture === "printer") {
+    const at = (p) => Object.entries(PLACES[p]).map(([k, v]) => `${k}:${v}`).join(";");
+    const hole = `${img("printer-inside", "chamber")}<div class="lift" style="transform:${liftOf(machine)}">${img("printer-bed", "", `style="${at("bed")}"`)}${grown(machine).print ? img("printer-print", "", `style="${at("print")};clip-path:${cutOf(machine)}"`) : ""}</div>`
+      + img("printer-head", "", `style="${at("head")};transform:${headAt(f.head)}"`);
+    return `<div class="frame"><div class="hole" style="${box(...geo.window)}">${hole}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i></div>${img(`${picture}-closed`, "body")}${lamp()}${display}</div>`;
+  }
   if (picture === "oven" || picture === "kettle") {
     const full = loaded(machine), hole = picture === "oven" ? img("oven-inside", "oven-in") + (full ? img("oven-dish", "dish") : "") + (f.ember ? `<div class="embers">${embersHtml()}</div>` : "")
       : img("kettle-inside", "bowl") + (full ? `<div class="water">${f.steam ? `<div class="bubbles">${bubblesHtml()}</div>` : ""}</div>` : "");
@@ -120,7 +127,7 @@ export function stillPicture(host, machine) {
     last = machine;
     noOpen &&= isOpen(machine);
     const m = noOpen ? { ...machine, door: null } : machine;
-    const scene = sceneOf(m), look = [m.kind, m.type, scene, loaded(m), isOpen(m), isLit(m), m.level].join();
+    const scene = sceneOf(m), look = [m.kind, m.type, scene, loaded(m), isOpen(m), isLit(m), m.level, m.print?.percent].join();
     if (look === shown) return;
     shown = look; failed = false;
     const [x, y, w, h] = partOf(m), geo = GEOMETRY[`${kindOf(m).picture}-closed`];
