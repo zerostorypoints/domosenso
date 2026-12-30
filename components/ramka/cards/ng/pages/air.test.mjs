@@ -4,7 +4,7 @@ import { demoStates, hostOf, NOW, LIMITS } from "../widgets/testing/demo.mjs";
 import { makeContext } from "../core/context.js";
 import { pageOf } from "../shell/pages.js";
 import { clearHistory, MAX_AGE } from "../widgets/history.js";
-import { clearAirSeries } from "../widgets/air-data.js";
+import { bandLegend, clearAirSeries } from "../widgets/air-data.js";
 import { hoursOf } from "./air.js";
 
 const page = pageOf("air");
@@ -181,6 +181,27 @@ test("the chart: limits as dashed lines, the window as a band with its time and 
   assert.equal(txt(shadow(".air-rooms").querySelector(".note")),
     "The limits are the Ramka's: raised at 800, high at 1200 ppm. Patio window opened at 20:00: CO₂ fell from 806 to 600 ppm in 18 minutes.");
   assert.equal(txt(shadow(".air-rooms").querySelector('[data-room="office"] .sub')), "high, open a window");
+});
+
+test("window bands describe past openings while the event and live contact keep their label", async () => {
+  const hass = hassOf({ "binary_sensor.patio": st("off", { device_class: "window" }) });
+  hass.language = "pl";
+  const { host, shadow } = mountPage(ctxOf(hass));
+  await flush();
+  const chart = shadow(".air-chart");
+  assert.equal(txt(chart.querySelector(".legend")), "Okresy otwarcia okna");
+  assert.equal(txt(chart.querySelector("text.ev-l")), "Patio window otwarte 20:00, 18 min");
+  assert.match(txt(host.querySelector(".air-top .vent")), /Patio window.*zamknięte/);
+});
+
+test("door and mixed contact bands keep the configured label", () => {
+  const ctx = ctxOf(hassOf({
+    "binary_sensor.patio": st("off", { device_class: "window" }),
+    "binary_sensor.door": st("off", { device_class: "door" }),
+  }));
+  const pair = { display: "bands", label: "Patio", sources: ["binary_sensor.door"] };
+  assert.equal(bandLegend(ctx, pair), "Patio open");
+  assert.equal(bandLegend(ctx, { ...pair, sources: ["binary_sensor.patio", "binary_sensor.door"] }), "Patio open");
 });
 
 test("history: fetched at most once per 5 min per series set, never on every hass update", async () => {

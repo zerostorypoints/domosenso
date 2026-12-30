@@ -397,6 +397,13 @@ export function airSeries(hass, entity, events, hours, now = Date.now(), scope =
   });
 }
 
+export function bandLegend(ctx, pair) {
+  const contact = pair.sources.length === 1 ? ctx.hass.states?.[pair.sources[0]] : null;
+  return contact?.attributes?.device_class === "window"
+    ? ctx.t("ng.air.legend_window")
+    : ctx.t("ng.air.legend", { label: pair.label });
+}
+
 // The value a step series held at time t (the last point at or before it), or null.
 export function valueAt(points, t) {
   let v = null;
