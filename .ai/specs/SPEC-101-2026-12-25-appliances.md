@@ -301,6 +301,7 @@ of it, each with its picture; none is only a name, a number or behind a swipe. A
 
 - A large tile, here and on the whole home: under the name what the device does; the watts; and in one row the numbers, each over its name (the end, else the start, and the cost of 24 hours; of a time only the hour, once).
   Lines of small text with several numbers in each could not be read from a distance, larger or whiter ones neither.
+- At its foot, behind the words, a quiet wave of the last 24 hours: when it ran, about how long, how much beside its other runs. No axis, no number; now is where the picture begins. Not in the list, so that the screen stays calm. (2026-12-30: the owner missed it, as Air and Climate have it.)
 - Every machine opens its window with a tap and has a target of at least 44 px. Nothing changes its place under a finger.
 - At most three pictures move, among more devices and on the whole home up to four.
 - Ambient has a rule of its own with fewer words: up to three active large, more as tiles, the resting ones in one quiet
