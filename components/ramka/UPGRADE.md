@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.85.0 (unreleased) · The last 24 hours behind a device's words (SPEC-101)
+
+Nothing to do. A large tile of Appliances, on the page and in Ambient, has a quiet wave at its foot: when the device ran in the last 24 hours, about how long, and how much it drew beside its other runs.
+
+- Its right edge, where the picture begins, is now. It has no axis and no number; the height goes by the root of the power, so a long wash at 150 W is seen beside its heating.
+- Only a device with `readings.power` has it, whose sensor the Recorder keeps statistics of (`state_class: measurement`). Standby (under 20 W) is no wave; the lines of the list have none.
+- One question to the Recorder for all devices, at most every five minutes.
+
 ## 0.84.0 (unreleased) · Overview, appliances and Editorial fixes
 
 ### The overview has its own list of cards (SPEC-111)

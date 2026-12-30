@@ -5,6 +5,7 @@ import { GEOMETRY } from "../art/appliances/geometry.js";
 import { blows, isOpen, sceneOf } from "../design/appliance-motion.js";
 import { esc } from "./base.js";
 import { lines, shownNums } from "./appliance-data.js";
+import { drawDay } from "./appliance-day.js";
 import { kindOf } from "./appliance-kinds.js";
 import { mountMachine } from "./appliance.js";
 import { filledBy, pictureIn } from "./appliance-place.js";
@@ -30,6 +31,10 @@ button:is(.ast, .asr) { cursor: pointer; }
 :is(.ast, .asr) .pic { position: absolute; }
 .ast { overflow: hidden; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); }
 .ast[data-weight="work"]::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse calc(45% + 55% * var(--draws, 0)) 95% at 80% 50%, color-mix(in srgb, var(--tungsten) calc(7% + 15% * var(--draws, 0)), transparent), transparent); transition: opacity .5s ease; }
+/* The last 24 hours behind the words and the picture, which stay the first thing to read; now is where the picture begins. */
+.ast .day { position: absolute; left: 0; bottom: 0; width: var(--day-w); height: 36%; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / .3), #000 60%); mask-image: linear-gradient(90deg, rgb(0 0 0 / .3), #000 60%); }
+.ast .day path { fill: var(--live); fill-opacity: .13; }
+.ast .day path + path { fill: none; stroke: var(--live); stroke-opacity: .38; stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ast .say > * { flex: none; }
 .ast .say { position: absolute; left: var(--pad); top: var(--pad); bottom: calc(var(--pad) - 2px); width: var(--say); display: flex; flex-direction: column; }
 .ast .nm { padding-left: 1.02em; font-size: var(--nm-is); font-weight: 500; line-height: 1.22; letter-spacing: -.01em; position: relative; }
@@ -113,10 +118,10 @@ const head = (el, m, s, room, far) => {
   if (!far && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
 };
 
-// live(m): what mountMachine needs for it, if it is to move, else null.
+// live(m): what mountMachine needs for it, if it is to move, else null. days: {power sensor: its last 24 hours} (widgets/appliance-day.js).
 export function stageTile(m, { far = false, live }) {
-  const el = formOf("ast", far, m, '<span class="pic"></span><span class="say"><span class="nm"></span><span class="do"></span><span class="low"><span class="big"></span><span class="fc"></span></span></span>');
-  const [pic, nm, st, low, big, fc] = [".pic", ".nm", ".do", ".low", ".big", ".fc"].map((c) => el.querySelector(c));
+  const el = formOf("ast", far, m, '<svg class="day" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" hidden><path/><path/></svg><span class="pic"></span><span class="say"><span class="nm"></span><span class="do"></span><span class="low"><span class="big"></span><span class="fc"></span></span></span>');
+  const [day, pic, nm, st, low, big, fc] = [".day", ".pic", ".nm", ".do", ".low", ".big", ".fc"].map((c) => el.querySelector(c));
   const first = live(m);
   let picture = first ? mountMachine(pic, first) : stillPicture(pic, m), said = null, seen = m, state = "", count = 0, bare = false;
   function show() {
@@ -128,18 +133,21 @@ export function stageTile(m, { far = false, live }) {
   return { el, form: "tile", moves: !!first,
     words: () => ({ name: said.name, large: said.large, state, facts: said.facts }),
     left: (at, need) => pictureIn(outline(seen), at, need).left,
-    write(ctx, one, now, room, metered) {
+    write(ctx, one, now, room, metered, days) {
       // Across the room no row of rooms says where it is.
       seen = one; said = saidOf(ctx, one, now, metered); state = [said.state, far && room].filter(Boolean).join(" \u00b7 ");
       picture.update(first ? live(one) : one);
       el.style.setProperty("--draws", Math.min(1, Math.max(0, wattsOf(ctx, one.readings?.power) ?? 0) / BRIGHT).toFixed(2));
       head(el, one, said, room, far);
       text(nm, one.name); large(big, said); show();
+      const drawn = drawDay(days?.[one.readings?.power], now.getTime());
+      day.toggleAttribute("hidden", !drawn);
+      if (drawn) [drawn.area, drawn.line].forEach((d, i) => day.children[i].setAttribute("d", d));
     },
     put(at, fit, i, need) {
       const p = pictureIn(outline(seen), at, need);
       box(el, at); box(pic, p);
-      px(el, { "--pad": fit.pad, "--say": fit.rooms[i], "--nm-is": fit.nm, "--big-is": fit.big, "--sub-is": fit.sub, "--val-is": fit.val, "--cap-is": fit.cap, "--gap-is": fit.gap });
+      px(el, { "--pad": fit.pad, "--say": fit.rooms[i], "--nm-is": fit.nm, "--big-is": fit.big, "--sub-is": fit.sub, "--val-is": fit.val, "--cap-is": fit.cap, "--gap-is": fit.gap, "--day-w": Math.max(0, p.left) });
       low.toggleAttribute("data-beside", fit.beside);
       if (fit.counts[i] !== count || fit.bare !== bare) { count = fit.counts[i]; bare = fit.bare; show(); }
     },

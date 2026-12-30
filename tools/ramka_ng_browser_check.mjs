@@ -347,6 +347,8 @@ export function matrix() {
       for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .ast,${bar}[aria-pressed=true]` }, width, height });
       for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
     }
+    // The last 24 hours behind the words of a large tile: one at work, and a home at rest.
+    for (const [mode, theme] of Object.entries(THEMES)) for (const e of ["dayhome", "dayrest"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, expect: ".ast .day:not([hidden])" }, width, height });
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
     // What a device and a room draw (SPEC-117): a kitchen with a sum, one that misses a meter, a room without one, the whole home, a long name.
     const drawn = { ...page, energy: "mix", machines: "sockets", expect: ".top .fig" };
@@ -443,6 +445,7 @@ export function matrix() {
     for (const [mode, theme] of Object.entries(THEMES)) {
       const amb = { ui: "ambient", placement: "far", music: "paused", lang: mode === "night" ? "pl" : "de", theme };
       for (const m of ["home", "homebig", "homefull"]) cases.push({ name: `ambient-rooms-${m}-${mode}-${s}`, query: { ...amb, machines: m, screen: "appliances", expect: "[data-go=appliances]" }, width, height });
+      for (const m of ["dayhome", "dayrest"]) cases.push({ name: `ambient-rooms-${m}-${mode}-${s}`, query: { ...amb, machines: m, screen: "appliances", lang: "pl", expect: ".ast .day:not([hidden])" }, width, height });
       cases.push({ name: `ambient-wiring-${mode}-${s}`, query: { ...amb, energy: "mix", installation: "battery", screen: "energy_installation", expect: "[data-sub=installation] installation-diagram-card" }, width, height });
       cases.push({ name: `ambient-forecast-${mode}-${s}`, query: { ...amb, energy: "sun", screen: "energy_forecast", expect: "[data-sub=forecast] energy-forecast-card" }, width, height });
     }

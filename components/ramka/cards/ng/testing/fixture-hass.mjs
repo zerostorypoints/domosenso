@@ -212,7 +212,7 @@ async function bySource(req, states, answer) {
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["floor", "tank", "heats", "heatsrest", "bathroom", "pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull",
+export const MACHINE_SCENES = ["floor", "tank", "heats", "heatsrest", "bathroom", "pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull", "dayhome", "dayrest",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote", "device"];
 // `<scene>-paid`: the same where the home counts what electricity costs (SPEC-115); `<scene>-sunny`: and how much of it came from the sun, as an evening on the
@@ -382,6 +382,13 @@ function machinesIn(scene, lang) {
   else if (scene === "homeopen") { washer("ready", "bathroom", { door: "open" }); dryer("ready", "bathroom", { door: "open" }); dishwasher("done", "kitchen", { ...waits, readings: PLUG }); speaker("playing", "The Long Way Out of the Valley", "The Quiet Meridian");
     out["sensor.dishwasher_plug_power"] = st("0", { unit_of_measurement: "W" }); out["sensor.dishwasher_plug_voltage"] = st("225", { unit_of_measurement: "V" }); }
   else if (scene === "homebig") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); dishwasher("running", "kitchen", dishes); speaker("playing", "Glass Hours"); washer("ready", "cellar", {}, "washer_2"); dryer("running", "cellar", drying, "dryer_2"); dryer("off", "cellar", {}, "dryer_3"); washer("off", "attic", {}, "washer_3"); washer("delayed", "garage", { starts: iso(150) }, "washer_4"); dryer("ready", "garage", {}, "dryer_4"); }
+  // Every device with a meter, for the shape of its last 24 hours: one at work, one done, and what rests.
+  else if (scene === "dayhome" || scene === "dayrest") {
+    const rest = scene === "dayrest", own = (id, w) => { out[`sensor.${id}_power`] = st(String(w), { unit_of_measurement: "W" }); return { readings: { power: `sensor.${id}_power` } }; }, plain = { contact: true, powered: null };
+    add("coffee_machine", "coffee_machine", rest ? "ready" : "running", "kitchen", { ...plain, type: "portafilter", ...(!rest && { since: iso(-18) }), ...own("coffee_machine", rest ? 2 : 910) });
+    washer(rest ? "off" : "done", "bathroom", { ...(!rest && waits), ...own("washer", 0) }); dryer("off", "bathroom", own("dryer", 0)); dishwasher("off", "kitchen", own("dishwasher", 0));
+    add("kettle", "kettle", "ready", "kitchen", { ...plain, ...own("kettle", 0) }); add("hob", "hob", "ready", "kitchen", { ...plain, ...own("hob", 1) }); tv("off", {}, own("tv", 11)); speaker("ready");
+  }
   // Fourteen devices in six rooms.
   else if (scene === "homefull") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); dishwasher("running", "kitchen", dishes); speaker("playing", "Glass Hours"); washer("ready", "cellar", {}, "washer_2"); dryer("running", "cellar", drying, "dryer_2"); dryer("off", "cellar", {}, "dryer_3"); washer("off", "attic", {}, "washer_3"); washer("delayed", "garage", { starts: iso(150) }, "washer_4"); dryer("ready", "garage", {}, "dryer_4"); washer("running", "kitchen", { ...washing, phase: "wash" }, "washer_5"); dryer("error", "garage", { since: iso(-20) }, "dryer_5"); washer("paused", "attic", { since: iso(-20) }, "washer_6"); dryer("ready", "attic", { door: "closed" }, "dryer_6"); }
   else if (scene === "one") washer("running", "bathroom", { ...washing, phase: "wash", ends: iso(84) });
@@ -545,12 +552,25 @@ function meterHours(req) {
 const statistics24 = async (req, states) => ({ change: req.statistic_id === "sensor.energy_cost_today" ? 18.66
   : (await bySource({ ...req.fixed_period, period: "hour", statistic_ids: [req.statistic_id] }, states, statistics))[req.statistic_id]?.reduce((n, r) => n + r.change, 0) });
 
+// What a device drew in the last 24 hours, in five-minute means: [hours ago, minutes, W, W it idles at between its heating].
+const DAYS = { coffee: [[14.2, 35, 620, 90], [11, 20, 540, 90], [5.4, 15, 600, 90]], washer: [[8.5, 25, 2050], [8, 65, 140], [1.4, 20, 1980], [1.05, 50, 160]], dryer: [[6.8, 110, 640, 420]], dish: [[21, 20, 1800], [20.6, 60, 60], [19.6, 15, 1750]],
+  kettle: [[14.4, 5, 1500], [10.1, 5, 1300], [5.6, 5, 1700], [3, 5, 1200]], tv: [[23.9, 170, 130], [2.5, 45, 120]] };
+function dayOfPower(id, watts) {
+  const runs = Object.entries(DAYS).find(([k]) => id.includes(k))?.[1] ?? [], end = NOW.getTime();
+  return Array.from({ length: 287 }, (_, i) => {
+    const start = end - (287 - i) * 300e3, ago = (end - start) / 3600e3, run = runs.find(([h, min]) => ago <= h && ago > h - min / 60);
+    const mean = run ? (run[3] && i % 3 ? run[3] : run[2] * (1 + .04 * Math.sin(i))) : watts > 20 && ago < .3 ? watts : Math.min(watts, 1);
+    return { start, end: start + 300e3, mean };
+  });
+}
+
 // A statistics answer for recorder/statistics_during_period: 24 hourly means around a value. CO₂
 // (a value over 300) has a closed-room morning: a peak over 1200 around 9 o'clock, back to the
 // value by the afternoon, each hour's max a little over its mean (the Air screen's patches).
 function statistics(req, states) {
   const out = {};
   for (const id of req.statistic_ids ?? []) {
+    if (req.period === "5minute" && /_power$/.test(id)) { out[id] = dayOfPower(id, Number(states[id]?.state) || 0); continue; }
     // How much of it came from the sun: counted for four days only.
     if (/^sensor\.energy_meter_.+_energy_green$/.test(id)) {
       const kwh = id.replace(/_green$/, ""), from = states[kwh]?.attributes?.source ?? (kwh.includes("_area_") ? "sensor.metered_sockets_energy" : kwh);
