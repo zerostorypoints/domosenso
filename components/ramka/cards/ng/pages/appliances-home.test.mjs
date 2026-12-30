@@ -193,4 +193,13 @@ test("a large tile has the last 24 hours at its foot, one question for all; a li
   assert.ok(wave("dish").hasAttribute("hidden"));
   assert.equal(wave("oven"), null);
   assert.equal(asked.length, 1);
+  // A Recorder that does not answer the next time takes no wave away.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 6 * 60e3 });
+  let failed = 0;
+  hass.callWS = async () => { failed++; throw new Error("busy"); };
+  view.update(Object.assign(makeContext({ hass, config: { prefix: "r", appliances_page: true, screen: {}, helpers: {} }, size: { w: 1280, h: 800 } }), { settings: {}, ui: "dashboard", route: { page: "appliances", sub: null } }));
+  for (let i = 0; i < 6; i++) await null;
+  await new Promise((done) => setTimeout(done));
+  assert.equal(failed, 1);
+  assert.ok(!wave("kettle").hasAttribute("hidden"));
 });

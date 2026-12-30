@@ -25,7 +25,7 @@ export function halves(rows) {
   return [...by].sort(([a], [b]) => a - b).map(([, { t, v, n }]) => ({ t: t / n, v: v / n }));
 }
 
-// {[id]: halves}; {} where it cannot be read. The same promise for as long as the answer is kept.
+// {[id]: halves}; {} where there is nothing to ask, null when the Recorder did not answer: what is drawn may stay. The same promise for as long as the answer is kept.
 const NOTHING = Promise.resolve({});
 export function readDays(hass, ids, now = Date.now()) {
   ids = [...new Set(ids.filter(Boolean))].sort();
@@ -36,7 +36,7 @@ export function readDays(hass, ids, now = Date.now()) {
   entry.promise = Promise.resolve().then(() => hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(now - DAY).toISOString(), end_time: new Date(now).toISOString(),
     statistic_ids: ids, period: "5minute", types: ["mean"], units: { power: "W" } }))
     .then((got) => Object.fromEntries(ids.map((id) => [id, halves(Array.isArray(got?.[id]) ? got[id] : [])])))
-    .catch(() => { entry.failed = true; return {}; });
+    .catch(() => { entry.failed = true; return null; });
   cache.set(key, entry);
   return entry.promise;
 }

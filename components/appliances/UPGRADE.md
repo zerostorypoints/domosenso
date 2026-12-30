@@ -10,7 +10,7 @@ Nothing to do; what a device by its `power` says may change. The starting values
 - A coffee machine that keeps itself warm by short pulses no longer runs. It has ended after half a minute without (`end_after` 0.5, was 5).
 - An oven and a cooker that were on for a moment end after a minute, without `done`; after a long use a pause may still last 10 minutes and 5 (`end_after`, both were 15).
 - A cooker, an oven, a hob and a coffee machine have `on_above` by default (2, 5, 3 and 3 W): switched on they are `ready` with `powered` true, below it `off`. An automation that waits for their `ready` as "at rest" must also take `off`.
-- Values of your own in `power` stay as they are; with your own `start_after` no `start_energy` is added.
+- Values of your own in `power` stay as they are; with your own `start_after` no `start_energy` is added, and with your own `end_after` an oven or a cooker keeps that wait after a short use too.
 
 ## 0.12.0
 

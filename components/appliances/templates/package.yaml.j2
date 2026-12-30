@@ -17,6 +17,8 @@
     one spell above the limit has brought so much energy, in Wh: at 2000 W after 6 seconds, at 500 W after 25. At the latest after so many minutes: a pump draws little. -#]
 [%- set ENERGY = {'oven': 3, 'coffee_machine': 3.5} -%]
 [%- set BEGINS = {'oven': 0.5, 'coffee_machine': 0.42} -%]
+[#- What is often used for a moment, and pauses for minutes in a long use: its own wait for the end goes by how long it worked, a wait that the home gives does not. -#]
+[%- set BRIEF = ['cooker', 'oven'] -%]
 [#- Above so many watts it is switched on, though it does not work: its display and electronics. A kettle draws nothing while it stands. -#]
 [%- set AWAKE = {'cooker': 2, 'oven': 5, 'hob': 3, 'coffee_machine': 3} -%]
 [#- The limit a device works above, in W, where neither the input nor its least power tells one: a start, to be set by its own curve. -#]
@@ -204,10 +206,12 @@
 [%- if a.power.entity is not defined %][[ fail('appliances: ' ~ id ~ '.power needs entity') ]][% endif -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
 [%- set power = {'entity': a.power.entity, 'above': a.power.above | default(limit(a) | float), 'start_after': a.power.start_after | default(BEGINS.get(a.kind, 0.1)), 'end_after': a.power.end_after | default(QUIET.get(a.kind, 15))} -%]
+[%- if a.kind in BRIEF and a.power.end_after is not defined %][% set power = dict(power, brief=true) %][% endif -%]
 [%- for k in ['above', 'start_after', 'end_after'] %][[ number(id ~ '.power.' ~ k, power[k]) ]][% endfor -%]
 [#- Who sets the wait sets the start: the energy of the kind counts only with the kind's own wait. -#]
 [%- if a.power.start_energy is defined -%]
 [[ number(id ~ '.power.start_energy', a.power.start_energy) ]]
+[%- if a.power.start_energy == 0 %][[ fail('appliances: ' ~ id ~ '.power.start_energy must be more than 0; leave it out, or give start_after alone, to begin by the time only') ]][% endif -%]
 [%- set power = dict(power, start_energy=a.power.start_energy) -%]
 [%- elif a.kind in ENERGY and a.power.start_after is not defined -%]
 [%- set power = dict(power, start_energy=ENERGY[a.kind]) -%]
@@ -301,16 +305,16 @@ template:
         for:
           seconds: [[ seconds ]]
 [%- endfor %]
-[%- if a.power.end_after < 1 %]
+[%- endif %]
+[%- endif %]
+[%- if a.power is defined and a.power.end_after < 1 %]
 [%- set rested = (a.power.end_after * 60) | round(0, 'ceil') | int + 1 %]
       # So short a wait for the end is not left to the next minute either.
       - trigger: template
         value_template: >-
-          {{ is_number(states('[[ a.power.entity ]]')) and states('[[ a.power.entity ]]') | float * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) <= [[ a.power.above ]] }}
+          {{ [% if a.power.signal is defined %]not is_state('[[ a.power.signal ]]', 'on') and [% endif %]is_number(states('[[ a.power.entity ]]')) and states('[[ a.power.entity ]]') | float * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) <= [[ a.power.above ]] }}
         for:
           seconds: [[ rested ]]
-[%- endif %]
-[%- endif %]
 [%- endif %]
     variables:
       machine: >-

@@ -49,7 +49,7 @@ test("one question for all, kept for five minutes; a failed one is asked again s
   assert.equal(asked.length, 2);
   let n = 0;
   const bad = { connection: {}, callWS: async () => { n++; throw new Error("no"); } };
-  assert.deepEqual(await readDays(bad, ["sensor.a"], NOW), {});
+  assert.equal(await readDays(bad, ["sensor.a"], NOW), null);
   await readDays(bad, ["sensor.a"], NOW + 10e3); assert.equal(n, 1);
   await readDays(bad, ["sensor.a"], NOW + 31e3); assert.equal(n, 2);
 });

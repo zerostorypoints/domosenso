@@ -233,7 +233,9 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", a
         if role in ROLES:
             world[ROLES[role]] = (word, {})
         if role == "signal":
-            world["binary_sensor.brews"] = (word, {})
+            before = world.get("binary_sensor.brews")
+            changed = before[2] if before and before[0] == word else now
+            world["binary_sensor.brews"] = (word, {}, changed, now)
         if role == "power":
             world["sensor.p"] = (str(word), {"unit_of_measurement": unit})
         if role == "error":  # a print error: Bambu Lab's code for a cancelled task, or another
@@ -1576,6 +1578,10 @@ def test_a_signal_at_the_machine_begins_the_run_at_once(tmp_path):
         looks = [(60 + s, "look", None) for s in (5, 10, 15)]
         seen = play(tmp_path, machine, [(0, "power", 15), (1, "signal", word), (60, "power", 1000), *looks])
         assert when(seen, "running") == at(75)
+    # One that never goes off again holds no run open, and begins none anew.
+    seen = play(tmp_path, machine, [(0, "power", 15), (1, "signal", "off"), (60, "signal", "on"), (65, "power", 900), (100, "power", 0)], until=3600)
+    assert states_of(seen) == ["ready", "running", "ready", "off"]
+    assert when(seen, "off") <= at(60 + 4 * 60)
     # It says nothing about a machine whose meter is away.
     seen = play(tmp_path, machine, [(0, "signal", "off"), (0, "power", "unavailable"), (10, "signal", "on")])
     assert "running" not in states_of(seen)
@@ -1590,6 +1596,8 @@ def test_the_energy_of_the_start_can_be_set(tmp_path):
     assert "start_energy" not in machines(by_power("hob"))[0]["power"]
     assert "start_energy" not in machines(by_power("oven", start_after=1))[0]["power"]
     assert machines(by_power("hob", start_energy=1))[0]["power"]["start_energy"] == 1
+    with pytest.raises(RenderError, match="start_energy must be more than 0"):
+        machines(by_power("coffee_machine", start_energy=0))
     with pytest.raises(RenderError, match="start_energy must be a number"):
         machines(by_power("oven", start_energy="3"))
 
@@ -1600,6 +1608,23 @@ def test_a_coffee_machine_is_looked_at_in_between_and_at_its_end(tmp_path):
     for value, high, low in ((900, True, False), (15, False, True), ("unavailable", False, False)):
         world = {"sensor.p": (str(value), {"unit_of_measurement": "W"})}
         assert [evaluate(t["value_template"], world, now=at(0)) == "True" for t in triggers] == [high] * 5 + [low], value
+
+
+@pytest.mark.parametrize("own", [{}, {"start_after": 1}, {"start_after": 0}])
+def test_a_short_wait_for_the_end_is_not_left_to_the_minute(tmp_path, own):
+    machine = by_power("coffee_machine", above=30, signal="binary_sensor.brews", **own)
+    last = [t for t in block_of(render(tmp_path, [machine]), "sensor.appliances_coffee_machine")[0]["triggers"] if t["trigger"] == "template"][-1]
+    assert last["for"]["seconds"] == 31
+    for word, rests in (("on", False), ("off", True), ("unavailable", True)):
+        world = {"sensor.p": ("15", {"unit_of_measurement": "W"}), "binary_sensor.brews": (word, {})}
+        assert (evaluate(last["value_template"], world, now=at(0)) == "True") is rests
+
+
+def test_an_own_wait_for_the_end_holds_after_a_short_use_too(tmp_path):
+    # An oven at a low temperature: 90 seconds of heating, pauses of three minutes.
+    pulses = [p for m in (5, 9.5, 14) for p in ((m, 2400), (m + 1.5, 1))]
+    seen = play(tmp_path, by_power("oven", above=100, end_after=15), watts((0, 1), *pulses), until=3600)
+    assert states_of(seen).count("running") == 1 and "done" in states_of(seen)
 
 
 def test_a_cooker_that_is_only_switched_on_says_so(tmp_path):

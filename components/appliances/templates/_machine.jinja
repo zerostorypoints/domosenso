@@ -78,8 +78,8 @@
 {%- set factor = {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement')) -%}
 {%- set gone = factor is none or not is_number(reading) -%}
 [%- if a.power.signal is defined %]
-[#- Something at the machine that knows at once that it works. It may be sooner than the reading, so it stands for one above the limit too. #]
-{%- set signal = is_state('[[ a.power.signal ]]', 'on') -%}
+[#- Something at the machine that knows at once that it works. It is sooner than the reading, so for two minutes it stands for one above the limit too; one that stays on holds no run open. #]
+{%- set signal = is_state('[[ a.power.signal ]]', 'on') and t - states['[[ a.power.signal ]]'].last_changed < timedelta(minutes=2) -%}
 [%- endif %]
 {%- set above = not gone and ([% if a.power.signal is defined %]signal or [% endif %]reading | float * factor > [[ a.power.above ]]) -%}
 {%- set lost_at = as_datetime(old.get('lost')) if old.get('lost') else none -%}
@@ -99,7 +99,7 @@
 [#- What was so before this reading is known up to the loss, when there was a short one. #]
 {%- set crossed = lost_at or t -%}
 {%- if was_open -%}
-[%- if a.kind in BRIEF %]
+[%- if a.power.brief is defined %]
 [#- A short use has no long pauses: until it has worked as long as `end_after`, a pause may last as long as it has worked, a minute at least. One of less than two minutes made nothing that is done. #]
 {%- set worked = as_datetime(quiet_since) - as_datetime(above_since) if quiet_since is not none and above_since is not none else timedelta(0) -%}
 {%- set quiet = quiet_since is not none and (crossed if above else t) - as_datetime(quiet_since) >= ((worked, timedelta(minutes=1)) | max, timedelta(minutes=[[ a.power.end_after ]])) | min -%}
@@ -115,7 +115,7 @@
 [#- A large jump is work within seconds, a small one has to last: what counts is what it has brought since it began. #]
 {%- set spell = old.get('spell') if not back else none -%}
 {%- set brought = spell.wh + spell.w * (t - as_datetime(spell.at)).total_seconds() / 3600 if above and spell else 0 -%}
-{%- set loud = loud or brought >= [[ a.power.start_energy ]] -%}
+{%- set loud = loud or (above and brought >= [[ a.power.start_energy ]]) -%}
 {%- set watts = reading | float * factor -%}
 {%- set spell = none if loud or not above else spell if spell and spell.w == watts else {'wh': brought | round(3), 'w': watts, 'at': stamp} -%}
 [%- endif %]
@@ -139,8 +139,6 @@
 [%- endmacro -%]
 
 [#- For how many minutes, once the end is certain, `done` is news where nothing has to be taken out at once: water cools, and a hob or a coffee machine that is off is only off. -#]
-[#- What is often used for a moment, and pauses for minutes in a long use. -#]
-[%- set BRIEF = ['cooker', 'oven'] -%]
 [%- set NEWS = {'oven': 30, 'kettle': 10, 'hob': 0, 'coffee_machine': 0} -%]
 [%- macro machine(a, order) %]
 {%- set t = now() -%}
