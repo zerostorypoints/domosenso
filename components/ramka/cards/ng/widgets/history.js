@@ -80,11 +80,11 @@ function markGaps(rows, gaps, now) {
     rows = rows.filter(r => r.t < from || r.t + HOUR > end);
     const left = rows.findLast(r => r.t < from);
     if (left) left.breakAfter = true;
-    // Keep an hourly mean out of the blank interval on the time axis.
+    // Paired Climate plots bucket starts, while sparks use midpoints.
     for (const r of rows) {
       const middle = r.t + HOUR / 2;
       if (r.t < from && middle > from) r.plotAt = from;
-      else if (r.t >= from && middle < end) r.plotAt = end;
+      else if (r.t >= from && r.t < end) r.plotAt = end;
     }
   }
   return rows;
@@ -174,7 +174,13 @@ export function hourly(hass, ids, now = Date.now(), scope = {}, store = sessions
         .filter(r => r.t >= since && r.t <= now && r.mean != null)
         .sort((a, b) => a.t - b.t);
       const observed = scope.outages?.[id] ?? (scope.gaps?.[id] ?? []).map(t => [t, t]);
-      const gaps = [...interruptions(states[id] ?? [], since, now), ...observed];
+      const history = states[id] ?? [];
+      const gaps = interruptions(history, since, now);
+      for (const [from, to] of observed) {
+        // A later visit can confirm recovery long after the first recorded reading.
+        const back = to == null ? null : history.find(p => p.t > from && p.t < to && numeric(p.s) != null);
+        gaps.push([from, back?.t ?? to]);
+      }
       if (air && entry.incomplete) for (const row of rows) row.beforeGap = true;
       return [id, markGaps(rows, gaps, now)];
     }));

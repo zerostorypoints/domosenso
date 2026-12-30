@@ -361,7 +361,12 @@ export function airScope(ctx, src) {
       const changed = Date.parse(ctx.hass.states[id].last_changed);
       intervals.push([Number.isFinite(changed) ? Math.min(changed, now) : now, null]);
     } else if (open && !lost.includes(id)) {
-      intervals[intervals.length - 1] = [last[0], now];
+      // The page may have been away since the loss. The current reading
+      // establishes an upper bound until Recorder supplies the first one.
+      const state = ctx.hass.states?.[id];
+      const changed = Date.parse(state?.last_changed);
+      const back = changed > last[0] && Number.isFinite(Number(state.state)) ? Math.min(changed, now) : now;
+      intervals[intervals.length - 1] = [last[0], back];
     }
     if (intervals.length) {
       outages[id] = intervals;

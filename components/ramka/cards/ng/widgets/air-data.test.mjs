@@ -389,6 +389,26 @@ test("a recent reconnect cannot hide an older loss or pass data from a replaceme
   assert.deepEqual((await hourly(ctx.hass, [id], now, air.airScope(ctx, moved)))[id], []);
 });
 
+for (const recorded of [true, false]) test("returning to Air hours later counts high CO₂ after recovery, recorded=" + recorded, async () => {
+  const { hourly, HOUR } = await import("./history.js");
+  const id = "sensor.c", src = airSources({ rooms: [{ id: "office", co2: id }] });
+  const lost = 30 * HOUR, back = lost + 44 * 60000;
+  let now = lost;
+  const state = { state: "unavailable", last_changed: new Date(lost).toISOString() };
+  const ctx = { now: () => new Date(now), hass: { states: { [id]: state }, callWS: async q => ({
+    [id]: q.period === "hour" ? [29,30,31,32,33].map(h => ({ start: h * HOUR, mean: 1600 }))
+      : recorded ? [{ s: "unavailable", lu: lost / 1000 }, { s: "1590", lu: back / 1000 }] : [],
+  }) } };
+  air.airScope(ctx, src);
+  now = 34 * HOUR;
+  state.state = "1610";
+  state.last_changed = new Date(recorded ? now - 60000 : back).toISOString();
+  const rows = (await hourly(ctx.hass, [id], now, air.airScope(ctx, src)))[id];
+  assert.deepEqual(rows.map(r => r.t / HOUR), [29,30,31,32,33]);
+  assert.equal(rows[0].breakAfter, true);
+  assert.equal(highSince(rows, 1500), 31 * HOUR);
+});
+
 test("44 minutes offline keep both sides of the spark and restart high CO₂ after recovery", async () => {
   const { hourly, HOUR } = await import("./history.js");
   const id = "sensor.c", src = airSources({ rooms: [{ id: "office", co2: id }] });

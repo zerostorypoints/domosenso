@@ -92,6 +92,27 @@ test("paired temperature and humidity keep both sides of a loss and retry a fail
   view.destroy();
 });
 
+test("paired hourly curves resume outside a 10:50–11:20 outage even when the 11:00 mean exists", async t => {
+  const now = Date.UTC(2026, 11, 6, 13);
+  t.mock.timers.enable({ apis:["Date"], now });
+  const hass = demoHass();
+  hass.callWS = async q => Object.fromEntries((q.statistic_ids ?? q.entity_ids).map(id => [id, q.period
+    ? [4,3,2,1].map(n => ({ start:now-n*3600000, mean:24-n }))
+    : [{ s:"unavailable", lu:now/1000-130*60 }, { s:"24", lu:now/1000-100*60 }]]));
+  const ctx = { ...ctxOf(hass), config: { climate: { rooms: ROOMS } }, route: { sub:"week" } };
+  const host = hostOf(), view = climateTrends(false).mount(host, ctx);
+  await tick();
+  for (const kind of ["temperature","humidity"]) {
+    const lines = host.querySelectorAll(".tr-" + kind + ' path[stroke="var(--ink)"]');
+    assert.equal(lines.length, 2);
+    // The four-hour axis starts at 09:00. Recovery is 140 minutes into it.
+    const resumed = lines[1].getAttribute("d");
+    assert.ok(parseFloat(resumed.slice(1)) >= 583.33, resumed);
+    assert.match(resumed, /L750\.00 /, "keep both recovered hours");
+  }
+  view.destroy();
+});
+
 test("weekly temperature and humidity split at a recorded loss inside complete hourly statistics", async () => {
   const hass = demoHass();
   const hour = 3600000, end = Math.floor(Date.now()/hour)*hour;

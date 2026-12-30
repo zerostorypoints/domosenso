@@ -44,7 +44,6 @@ const CSS = `
 .tr-event{color:var(--s1);font-size:var(--t-sub);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-event:empty{display:none}
 .tr-event:not(:empty)::before{content:"";display:inline-block;width:.7em;height:.7em;background:var(--s1);opacity:.65;border-radius:2px;margin-right:.4em}
-@container (max-width: 850px){.tr-name .tr-event{font-size:var(--t-cap);white-space:normal;text-align:right;line-height:1.15;overflow-wrap:anywhere}}
 .tr-room button{background:var(--chip);color:var(--text);border:0;border-radius:50%;font:inherit;width:1.55em;height:1.55em}
 .tr-pair{display:flex;gap:1.8cqw;min-height:0;flex:1}
 .tr-tile,.tr-pressure{border-radius:var(--r-grid);background:var(--card-bg);box-shadow:var(--shadow-card)}
@@ -53,6 +52,10 @@ const CSS = `
 .tr-humidity{--ink:var(--out)}
 .tr-name{font-size:min(2.7cqw,5.6cqh);font-weight:500;justify-content:flex-start;gap:.45em}
 .tr-name svg{width:1em;height:1em;stroke:var(--ink);stroke-width:1.9;fill:none;stroke-linecap:round}
+@container (max-width: 1100px){
+ .tr-name:has(.tr-event:not(:empty)){gap:.3em}
+ .tr-name .tr-event{font-size:var(--t-cap);white-space:normal;text-align:right;line-height:1.15;overflow-wrap:anywhere}
+}
 .tr-reading{font-size:min(12cqw,22cqh);font-weight:260;line-height:1.15;letter-spacing:-.055em}
 .tr-reading small{font-size:.46em;letter-spacing:-.025em;vertical-align:top;display:inline-block;margin:.22em 0 0 .11em;color:var(--muted)}
 .tr-plot{min-height:0;flex:1;display:grid;place-items:center;position:relative;color:var(--muted);font-size:min(2cqw,4cqh)}
