@@ -347,8 +347,8 @@ export function matrix() {
       for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .ast,${bar}[aria-pressed=true]` }, width, height });
       for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
     }
-    // The last 24 hours behind the words of a large tile: one at work, and a home at rest.
-    for (const [mode, theme] of Object.entries(THEMES)) for (const e of ["dayhome", "dayrest"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, expect: ".ast .day:not([hidden])" }, width, height });
+    // The last 24 hours behind the words of a large tile: one at work, and a home at rest (on a phone that is a list).
+    for (const [mode, theme] of Object.entries(THEMES)) for (const e of width > 560 ? ["dayhome", "dayrest"] : ["dayhome"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, expect: ".ast .day:not([hidden])" }, width, height });
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
     // What a device and a room draw (SPEC-117): a kitchen with a sum, one that misses a meter, a room without one, the whole home, a long name.
     const drawn = { ...page, energy: "mix", machines: "sockets", expect: ".top .fig" };
