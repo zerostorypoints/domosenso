@@ -1,5 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { highSince } from "./air-data.js";
 import { hourly, hourPoints, clearHistory, MAX_AGE, FAIL_AGE, HOUR } from "./history.js";
 
 beforeEach(() => clearHistory());
@@ -123,21 +124,33 @@ test("a failed refresh retains only this session and scope, and retries after 30
   assert.equal((await read(T+MAX_AGE+FAIL_AGE)).x[0].mean, 5);
 });
 
-test("failed availability refresh cannot quietly join a known gap", async () => {
-  let historyCalls = 0;
-  const hass = { callWS: async q => {
-    if (q.period === "hour") return { x:[3,2,1].map(n => ({ start:T-n*HOUR, mean:1500 })) };
-    if (++historyCalls === 2) throw Error("history offline");
-    return { x:[{state:"unknown",last_changed:new Date(T-2*HOUR).toISOString()},
-      {state:"1500",last_changed:new Date(T-HOUR).toISOString()}] };
-  }};
-  const read = now => hourly(hass, ["x"], now, {starts:{}});
-  const first = await read(T);
-  assert.deepEqual(first.x.map(r => r.t), [T-3*HOUR,T-HOUR]);
-  assert.equal(first.x[0].breakAfter, true);
-  assert.equal(await read(T+MAX_AGE), first);
-  assert.equal(await read(T+MAX_AGE+FAIL_AGE-1), first);
-  assert.equal(historyCalls, 2);
-  assert.notEqual(await read(T+MAX_AGE+FAIL_AGE), first);
-  assert.equal(historyCalls, 3);
-});
+for (const failure of ["history", "statistics", "both"]) {
+  test(`Air keeps the gap and readings but suspends high CO₂ duration on failure of ${failure}`, async () => {
+    let historyCalls = 0, statsCalls = 0;
+    const hass = { callWS: async q => {
+      if (q.period === "hour") {
+        if (++statsCalls === 2 && failure !== "history") throw Error("statistics offline");
+        return { x:[3,2,1].map(n => ({ start:T-n*HOUR, mean:1500+n })) };
+      }
+      if (++historyCalls === 2 && failure !== "statistics") throw Error("history offline");
+      return { x:[{state:"unknown",last_changed:new Date(T-2*HOUR).toISOString()},
+        {state:"1500",last_changed:new Date(T-HOUR).toISOString()}] };
+    }};
+    const read = now => hourly(hass, ["x"], now, {starts:{}});
+    const first = await read(T);
+    const points = [[T-2.5*HOUR,1503], [T-0.5*HOUR,1501,true]];
+    assert.deepEqual(hourPoints(first.x, null, T), points);
+    assert.equal(highSince(first.x, 1200), T-HOUR);
+
+    for (const at of [T+MAX_AGE, T+MAX_AGE+FAIL_AGE-1]) {
+      const {x} = await read(at);
+      assert.deepEqual(hourPoints(x, null, at), points);
+      assert.equal(highSince(x, 1200), null);
+      assert.equal(highSince(first.x, 1200), T-HOUR, "the previous result stays intact");
+    }
+    assert.deepEqual([historyCalls, statsCalls], [2,2]);
+    const recovered = await read(T+MAX_AGE+FAIL_AGE);
+    assert.equal(highSince(recovered.x, 1200), T-HOUR);
+    assert.deepEqual([historyCalls, statsCalls], [3,3]);
+  });
+}
