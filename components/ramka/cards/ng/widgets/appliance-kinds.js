@@ -19,7 +19,7 @@ export const KINDS = {
   hob: { icon: "hob", laundry: false, picture: "hob", inside: [], rim: 1, finished: true },
   kettle: { icon: "kettle", laundry: false, picture: "kettle", inside: ["kettle-inside"], rim: 1, finished: true },
   // On and warm: coffee is made in half a minute of the hour it may be on. Off is only off.
-  coffee_machine: { ...COFFEE, types: { portafilter: { ...COFFEE, picture: "espresso" } } },
+  coffee_machine: { ...COFFEE, types: { portafilter: { ...COFFEE, picture: "espresso" }, portafilter_grinder: { ...COFFEE, picture: "espresso-grinder" } } },
   // Always on: whether its compressor works now is no news, so it rests on every page and is not in Ambient.
   fridge: { icon: "fridge", laundry: false, picture: "fridge", inside: [], rim: 1, simple: true, always: true, states: { cooling: "chilling", idle: "at_rest" } },
   // Their thermostat switches them, some twenty times a day: the same as a fridge, so none of them comes forward as an air conditioner that heats does.

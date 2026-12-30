@@ -10,6 +10,7 @@ Nothing to do. A large tile of Appliances, on the page and in Ambient, has a qui
 - Only a device with `readings.power` has it, whose sensor the Recorder keeps statistics of (`state_class: measurement`). Standby is a low band; the lines of the list have none.
 - A device that is switched on and does not work has a white dot before its name in the list, beside the word "On". Take `appliances` 0.13.0 with it: it tells that of what cooks, and a coffee machine that keeps warm no longer runs.
 - One question to the Recorder for all devices, at most every five minutes.
+- New: a picture for a coffee machine of the `type` `portafilter_grinder` (`appliances` 0.13.0), an espresso machine with its grinder beside it.
 
 ## 0.84.0 (unreleased) · Overview, appliances and Editorial fixes
 

@@ -178,7 +178,7 @@ const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map
 
 const kindOf = (machine) => factsOf(machine).picture;
 // The kinds of appliance-kitchen.js.
-const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, fridge: 1, battery: 1, "floor-heating": 1, "water-heater": 1 };
+const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, "espresso-grinder": 1, fridge: 1, battery: 1, "floor-heating": 1, "water-heater": 1 };
 // Where the steam of a kettle is: left of its spout and above it.
 export const spoutBox = ({ spout: [x, y] }) => [x - .13, y - .13, .2, .15];
 // Over the cup of a coffee machine, up to its spouts.

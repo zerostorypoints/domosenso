@@ -1773,12 +1773,13 @@ def test_a_coffee_machine_says_which_type_it_is(tmp_path, known):
         return native(evaluate(pkg["template"][0]["sensor"][0]["attributes"]["type"], {}))
     assert said() is None
     assert said(type="portafilter") == "portafilter"
+    assert said(type="portafilter_grinder") == "portafilter_grinder"
     with pytest.raises(RenderError, match="only a coffee_machine has a type"):
         with_devices(tmp_path, [{"id": "coffee", "kind": "kettle", "type": "automatic"}], [])
 
 
 def test_a_type_that_does_not_exist_is_refused(tmp_path):
-    with pytest.raises(RenderError, match="type must be automatic or portafilter"):
+    with pytest.raises(RenderError, match="type must be automatic or portafilter or portafilter_grinder"):
         render(tmp_path, [{"id": "coffee", "kind": "coffee_machine", "type": "drip", "power": {"entity": "sensor.p"}}])
 
 

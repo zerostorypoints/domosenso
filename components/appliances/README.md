@@ -46,7 +46,7 @@ looks the same as such a pulse, so it cannot be told sooner by power alone. What
 An `oven` runs once a spell has brought 3 Wh: after some 4 to 10 seconds of heating. An oven and a cooker end the sooner the shorter they worked: a pause ends the use when it is as long as the work before it, at least a minute and at most `end_after`.
 Less than two minutes is no `done` and no `last_run`: an oven that was only turned on and off again has not baked.
 Where the power tells that such a device is switched on though it does not work, it is `ready` with `powered` true, and `off` below: over 2 W for a cooker, 3 for a hob or coffee machine, 5 for an oven (`on_above`).
-Say which sort it is with `type`: `automatic` (beans to cup) or `portafilter` (an espresso machine). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
+Say which sort it is with `type`: `automatic` (beans to cup), `portafilter` (an espresso machine) or `portafilter_grinder` (one with its grinder beside it, on the same plug). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
 shown as an automatic one.
 
 A `floor_heating` and a `water_heater` (a hot water tank with an electric heater) are switched by their own thermostat. They take `power` alone (`entity` and an optional `above`): `heating` while they draw
@@ -251,7 +251,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | attribute | holds |
 |---|---|
 | `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
-| `type` | of a coffee machine: `automatic`, `portafilter`, or null where nobody said; other kinds do not have it |
+| `type` | of a coffee machine: `automatic`, `portafilter`, `portafilter_grinder`, or null where nobody said; other kinds do not have it |
 | `power_typical` | true: `power_min` and `power_max` are usual for such a device, not its own |
 | `power_min`, `power_max`, `power_above` | in W: the least it draws at work, the most, and the limit above which it counts as working; null where not known |
 | `runs` | whether this kind works in runs with an end; false for what is simply on or off |

@@ -3,7 +3,7 @@
 // A unit on the wall (`wall`) has its outlet as the window, and `part`, what tells it from afar: itself and the air below it.
 // A cooking processor's window is in its bowl; `part` is the bowl.
 // A TV (`screen`) has its screen as the window; `part` is the whole of it, with a little room.
-// A hob is seen from above: its window is the glow of one zone, `pot` the pot on it. `spout`: where a kettle steams. A coffee machine's window is the niche below its outlet, `cup` the cup in it; an espresso machine's `part` is its portafilter with the cup. `shut`: a fridge, of which only the display is lit.
+// A hob is seen from above: its window is the glow of one zone, `pot` the pot on it. `spout`: where a kettle steams. A coffee machine's window is the niche below its outlet, `cup` the cup in it; an espresso machine's `part` is its portafilter with the cup, with its grinder beside it (`pair`: two devices, so neither is cut by a tile's edge) both of them. `shut`: a fridge, of which only the display is lit.
 // A floor heating (`mat`) is seen from above; its window is the opening in the tiles, exactly under its glowing cable.
 // A 3D printer's window is its glass door. `print`: the rail's height in the picture of its chamber, and of the bed, the head and the print, which are cut to what is seen of them, width by height, the plate's upper edge and the nozzle's tip.
 // Written by the script that packs the pictures; not edited by hand.
@@ -21,6 +21,7 @@ export const GEOMETRY = {
   "kettle-closed": {"w": 880, "h": 1100, "window": [0.3176, 0.2734, 0.2857, 0.4472], "spout": [0.1554, 0.2361], "display": [0.2025, 0.8109, 0.5132, 0.0949], "box": [0.1136, 0.17, 0.7727, 0.7809], "part": [0.05, 0.1, 0.9, 0.7059]},
   "coffee-closed": {"w": 880, "h": 1100, "window": [0.22, 0.52, 0.56, 0.4], "cup": [0.3989, 0.594, 0.2023, 0.2449], "display": [0.2659, 0.1742, 0.4683, 0.1286], "box": [0.175, 0.0491, 0.65, 0.9018], "part": [0.06, 0.36, 0.88, 0.6]},
   "espresso-closed": {"w": 880, "h": 1100, "window": [0.2464, 0.6403, 0.5002, 0.2392], "cup": [0.4258, 0.6841, 0.1413, 0.1715], "display": [0.2999, 0.3804, 0.3966, 0.0948], "box": [0.0705, 0.3018, 0.8591, 0.6491], "part": [0.33, 0.5, 0.54, 0.432]},
+  "espresso-grinder-closed": {"w": 880, "h": 1100, "pair": true, "window": [0.3858, 0.608, 0.4432, 0.2864], "cup": [0.5228, 0.6605, 0.1692, 0.2052], "display": [0.3952, 0.4054, 0.3849, 0.0782], "box": [0.0705, 0.3455, 0.8591, 0.6055], "part": [0.0585, 0.3335, 0.8831, 0.6195]},
   "fridge-closed": {"w": 880, "h": 1100, "shut": true, "window": [0.4432, 0.2182, 0.1122, 0.047], "display": [0.4432, 0.2182, 0.1122, 0.047], "box": [0.2727, 0.0509, 0.4534, 0.9], "part": [0.12, 0.03, 0.76, 0.72]},
   "floor-heating-closed": {"w": 880, "h": 1100, "mat": true, "window": [0.1592, 0.3413, 0.6834, 0.4136], "display": [0.2453, 0.7907, 0.5085, 0.0625], "box": [0.0705, 0.1945, 0.8591, 0.6864], "part": [0.0585, 0.1825, 0.8831, 0.7104]},
   "water-heater-closed": {"w": 880, "h": 1100, "window": [0.3994, 0.274, 0.2007, 0.4498], "display": [0.3232, 0.1672, 0.3526, 0.0692], "box": [0.2443, 0.0482, 0.5114, 0.9027], "part": [0.16, 0.245, 0.68, 0.54]},

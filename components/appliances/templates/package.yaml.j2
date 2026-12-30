@@ -83,7 +83,7 @@
 [#- Half of the least it draws at work: well above standby and below every reading of the work itself. -#]
 [%- macro limit(a) -%][[ a.rated.min / 2 if a.rated is defined and a.rated.min is defined else WORKS[a.kind] ]][%- endmacro -%]
 [#- Which sort of its kind a device is, where a screen shows them differently: asked when it is entered. -#]
-[%- set TYPES = {'coffee_machine': ['automatic', 'portafilter']} -%]
+[%- set TYPES = {'coffee_machine': ['automatic', 'portafilter', 'portafilter_grinder']} -%]
 [%- macro sort(a) -%]
 [%- if a.kind | default('') not in TYPES %][[ fail('appliances: ' ~ a.id ~ ': only a ' ~ TYPES | join(', ') ~ ' has a type') ]]
 [%- elif a.type not in TYPES[a.kind] %][[ fail('appliances: ' ~ a.id ~ '.type must be ' ~ TYPES[a.kind] | join(' or ')) ]][% endif -%]

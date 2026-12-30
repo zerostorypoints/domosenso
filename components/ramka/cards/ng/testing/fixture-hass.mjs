@@ -212,7 +212,7 @@ async function bySource(req, states, answer) {
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["floor", "tank", "heats", "heatsrest", "bathroom", "pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull", "dayhome", "dayrest",
+export const MACHINE_SCENES = ["floor", "tank", "heats", "heatsrest", "bathroom", "pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "grinder", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull", "dayhome", "dayrest",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote", "device"];
 // `<scene>-paid`: the same where the home counts what electricity costs (SPEC-115); `<scene>-sunny`: and how much of it came from the sun, as an evening on the
@@ -312,14 +312,14 @@ function machinesIn(scene, lang) {
   else if (scene === "cooker") add("cooker", "cooker", "running", "kitchen", { since: iso(-25), contact: true, powered: null, readings: { power: PLUG.power } });
   else if (scene === "cookerdone") { add("cooker", "cooker", "done", "kitchen", { since: iso(-50), finished: iso(-6), contact: true, powered: null }); dishwasher("off"); }
   // An oven, a hob, a kettle, a coffee machine and a fridge, by their power: one alone, all at work, all at rest or done, and a whole kitchen.
-  else if (["oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy"].includes(scene)) {
+  else if (["oven", "hob", "kettle", "coffee", "espresso", "grinder", "fridge", "cookall", "cookrest", "kitchenbusy"].includes(scene)) {
     const plain = { contact: true, powered: null }, rest = scene === "cookrest", only = (k) => scene === k || ["cookall", "cookrest"].includes(scene);
     const watts = (id, w) => { out[`sensor.${id}_power`] = st(String(w), { unit_of_measurement: "W" }); return { readings: { power: `sensor.${id}_power` }, power_max: { oven: 3500, hob: 7200, kettle: 2200, coffee_machine: 1700, fridge: 120 }[id], power_typical: id === "coffee_machine" }; };
     if (scene === "kitchenbusy") { dishwasher("running", "kitchen", dishes); add("cooker", "cooker", "no_data", "kitchen", { contact: null, powered: null }); add("oven", "oven", "running", "kitchen", { ...plain, since: iso(-35), ...watts("oven", 2150) }); add("fridge", "fridge", "cooling", "kitchen", { ...plain, runs: false, ...watts("fridge", 84) }); add("hob", "hob", "ready", "kitchen", { ...plain, ...watts("hob", 1) }); add("kettle", "kettle", "ready", "kitchen", { ...plain, ...watts("kettle", 0) }); }
     if (only("oven")) add("oven", "oven", rest ? "done" : "running", "kitchen", { ...plain, since: iso(-35), ...(rest && { finished: iso(-6) }), ...watts("oven", rest ? 3 : 2150) });
     if (only("hob")) add("hob", "hob", rest ? "ready" : "running", "kitchen", { ...plain, ...(!rest && { since: iso(-12) }), ...watts("hob", rest ? 1 : 1480) });
     if (only("kettle")) add("kettle", "kettle", rest ? "done" : "running", "kitchen", { ...plain, since: iso(-2), ...(rest && { finished: iso(-1) }), ...watts("kettle", rest ? 0 : 2010) });
-    if (["coffee", "espresso", "kitchenbusy"].includes(scene)) add("coffee_machine", "coffee_machine", "running", "kitchen", { ...plain, type: scene === "coffee" ? "automatic" : "portafilter", since: iso(-18), ...watts("coffee_machine", 910) });
+    if (["coffee", "espresso", "grinder", "kitchenbusy"].includes(scene)) add("coffee_machine", "coffee_machine", "running", "kitchen", { ...plain, type: { coffee: "automatic", grinder: "portafilter_grinder" }[scene] ?? "portafilter", since: iso(-18), ...watts("coffee_machine", 910) });
     if (only("fridge")) add("fridge", "fridge", rest ? "idle" : "cooling", "kitchen", { ...plain, runs: false, ...(rest && { door: "open" }), ...watts("fridge", rest ? 3 : 84) });
   }
   // What a thermostat switches in a bathroom, by its power: at work, at rest, and beside the washer and the dryer.
@@ -385,7 +385,7 @@ function machinesIn(scene, lang) {
   // Every device with a meter, for the shape of its last 24 hours: one at work, one done, and what rests.
   else if (scene === "dayhome" || scene === "dayrest") {
     const rest = scene === "dayrest", own = (id, w) => { out[`sensor.${id}_power`] = st(String(w), { unit_of_measurement: "W" }); return { readings: { power: `sensor.${id}_power` } }; }, plain = { contact: true, powered: null };
-    add("coffee_machine", "coffee_machine", rest ? "ready" : "running", "kitchen", { ...plain, type: "portafilter", ...(!rest && { since: iso(-18) }), ...own("coffee_machine", rest ? 2 : 910) });
+    add("coffee_machine", "coffee_machine", rest ? "ready" : "running", "kitchen", { ...plain, type: "portafilter_grinder", ...(!rest && { since: iso(-18) }), ...own("coffee_machine", rest ? 2 : 910) });
     washer(rest ? "off" : "done", "bathroom", { ...(!rest && waits), ...own("washer", 0) }); dryer("off", "bathroom", own("dryer", 0)); dishwasher("off", "kitchen", own("dishwasher", 0));
     add("kettle", "kettle", "ready", "kitchen", { ...plain, ...own("kettle", 0) }); add("hob", "hob", "ready", "kitchen", { ...plain, ...own("hob", 1) }); tv("off", {}, own("tv", 11)); speaker("ready");
   }

@@ -41,7 +41,7 @@ by it and needs no list of kinds. New kind `cooker`, a cooking processor: known 
 New kinds `oven`, `hob` and `kettle`, known by `power` in the same way. How long one must be quiet to have ended, and how long `done` is news, differs: 15 and 30 minutes for an oven, whose
 heater pauses; 2 and none for a hob, which when off is only off; half a minute and 10 for a kettle. New kind `fridge`: always on, no run; `cooling` or `idle` by its compressor's power, `no_data` with a door alone.
 New kind `coffee_machine`, by `power`: `running` while it is on and keeps warm, five quiet minutes end it, and it is never `done`: whether coffee was made is not known.
-Its `type`, `automatic` or `portafilter`, says which sort it is; the sensor passes it on and a surface shows that picture. Nothing can read it from Home Assistant, so whoever enters the device asks.
+Its `type`, `automatic`, `portafilter` or (since appliances 0.13.0) `portafilter_grinder`, says which sort it is; the sensor passes it on and a surface shows that picture. Nothing can read it from Home Assistant, so whoever enters the device asks.
 
 ## What a device draws
 

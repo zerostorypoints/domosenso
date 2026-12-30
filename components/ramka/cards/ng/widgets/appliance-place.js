@@ -68,18 +68,18 @@ export function placesOf(on, off, { w, h }, { far = false } = {}) {
   return { tiles, rows, list: left ? { x: 0, y: top, w, h: high } : null, high: left ? top + high : end(tiles) };
 }
 
-// How much of its frame (880 x 1100, its middle in the frame's) a picture fills: [width, height, whole: one with its door open is never cut].
-const FRAME = .8, OPEN = [.96, .64, true], BLOWS = [.92, .81], SCREEN = [.898, .35];
+// How much of its frame (880 x 1100, its middle in the frame's) a picture fills: [width, height, whole: how much of a tile's width one may have that is never cut: with its door open, or two devices in one picture].
+const FRAME = .8, PAIR = .46, OPEN = [.96, .64, .58], BLOWS = [.92, .81], SCREEN = [.898, .35];
 export function filledBy(geo, { open = false, blows = false } = {}) {
   if (open) return OPEN;
   if (geo.screen) return SCREEN;
-  return blows ? BLOWS : [geo.box[2], geo.box[3]];
+  return blows ? BLOWS : [geo.box[2], geo.box[3], ...(geo.pair ? [PAIR] : [])];
 }
 // The picture's place in a tile: at its right and in the middle of its height; a wide one runs out over the edge. -> {x, y, w, h} of the frame, and left: where what is seen of it begins.
 // need: how much of the tile's left the words cannot do without; the picture gives way to the right, by half of itself at most.
 export function pictureIn([fw, fh, whole], { w, h }, need = 0) {
   const wide = w > h * 2.1, ratio = fw * FRAME / fh, over = wide || whole ? 0 : ratio > .85 ? .24 : ratio > .65 ? .08 : 0;
-  const seen = Math.min(w * (wide ? .34 : w < 330 ? .42 : ratio > .85 ? .58 : .5), h * .86 * ratio), best = wide ? Math.min(w * .8, w - seen / 2 - 16) : over ? w - seen * (.5 - over) : Math.min(w * .82, w - seen / 2 - Math.min(24, h * .08));
+  const seen = Math.min(w * (wide ? .34 : w < 330 ? .42 : ratio > .85 ? whole ?? .58 : .5), h * .86 * ratio), best = wide ? Math.min(w * .8, w - seen / 2 - 16) : over ? w - seen * (.5 - over) : Math.min(w * .82, w - seen / 2 - Math.min(24, h * .08));
   const middle = best + Math.min(seen * .5, Math.max(0, need - (best - seen / 2)));
   const fwide = seen / fw, high = fwide / FRAME;
   return { x: middle - fwide / 2, y: (h - high) / 2, w: fwide, h: high, left: middle - seen / 2 };
