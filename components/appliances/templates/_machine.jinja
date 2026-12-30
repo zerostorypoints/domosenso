@@ -77,7 +77,11 @@
 {%- set reading = states('[[ a.power.entity ]]') -%}
 {%- set factor = {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement')) -%}
 {%- set gone = factor is none or not is_number(reading) -%}
-{%- set above = not gone and reading | float * factor > [[ a.power.above ]] -%}
+[%- if a.power.signal is defined %]
+[#- Something at the machine that knows at once that it works. It may be sooner than the reading, so it stands for one above the limit too. #]
+{%- set signal = is_state('[[ a.power.signal ]]', 'on') -%}
+[%- endif %]
+{%- set above = not gone and ([% if a.power.signal is defined %]signal or [% endif %]reading | float * factor > [[ a.power.above ]]) -%}
 {%- set lost_at = as_datetime(old.get('lost')) if old.get('lost') else none -%}
 {%- set back = old.get('back', false) or unwatched or (lost_at is not none and t - lost_at > timedelta(minutes=2)) -%}
 {%- set still_back = gone and back -%}
@@ -114,6 +118,9 @@
 {%- set loud = loud or brought >= [[ a.power.start_energy ]] -%}
 {%- set watts = reading | float * factor -%}
 {%- set spell = none if loud or not above else spell if spell and spell.w == watts else {'wh': brought | round(3), 'w': watts, 'at': stamp} -%}
+[%- endif %]
+[%- if a.power.signal is defined %]
+{%- set loud = loud or signal -%}
 [%- endif %]
 {%- set raw = 'running' if loud else [% if a.power.on_above is defined %]'off' if reading | float * factor <= [[ a.power.on_above ]] else [% endif %]'ready' -%}
 {%- endif -%}

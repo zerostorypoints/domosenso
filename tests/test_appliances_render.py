@@ -232,6 +232,8 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", a
         platform = {None: "time_pattern", "boot": "homeassistant"}.get(role, "state")
         if role in ROLES:
             world[ROLES[role]] = (word, {})
+        if role == "signal":
+            world["binary_sensor.brews"] = (word, {})
         if role == "power":
             world["sensor.p"] = (str(word), {"unit_of_measurement": unit})
         if role == "error":  # a print error: Bambu Lab's code for a cancelled task, or another
@@ -1561,6 +1563,25 @@ def test_what_a_spell_brought_is_added_over_its_readings_and_forgotten_with_it(t
     # Two pulses of 2.8 Wh with a rest between them are two pulses.
     seen = play(tmp_path, machine, [(0, "power", 15), (60, "power", 1000), (70, "power", 15), (75, "power", 1000), (85, "power", 15)], until=300)
     assert "running" not in states_of(seen)
+
+
+def test_a_signal_at_the_machine_begins_the_run_at_once(tmp_path):
+    machine = by_power("coffee_machine", above=30, signal="binary_sensor.brews")
+    # Before the reading comes, which follows 3 s later; the end is told by the power, half a minute after the last of both.
+    seen = play(tmp_path, machine, [(0, "power", 15), (1, "signal", "off"), (62, "signal", "on"), (65, "power", 500), (100, "power", 15), (102, "signal", "off")], until=300)
+    assert states_of(seen) == ["ready", "running", "ready"]
+    assert when(seen, "running") == at(62) and seen[1][2]["since"] == iso(62)
+    # Without a word of it, or while it is away, the power alone decides as before.
+    for word in ("off", "unavailable", "unknown"):
+        looks = [(60 + s, "look", None) for s in (5, 10, 15)]
+        seen = play(tmp_path, machine, [(0, "power", 15), (1, "signal", word), (60, "power", 1000), *looks])
+        assert when(seen, "running") == at(75)
+    # It says nothing about a machine whose meter is away.
+    seen = play(tmp_path, machine, [(0, "signal", "off"), (0, "power", "unavailable"), (10, "signal", "on")])
+    assert "running" not in states_of(seen)
+    assert "binary_sensor.brews" in [e for t in block_of(render(tmp_path, [machine]), "sensor.appliances_coffee_machine")[0]["triggers"] if t["trigger"] == "state" for e in t["entity_id"]]
+    with pytest.raises(RenderError, match="power.signal must be an entity id"):
+        render(tmp_path, [by_power("coffee_machine", signal="pump")])
 
 
 def test_the_energy_of_the_start_can_be_set(tmp_path):
