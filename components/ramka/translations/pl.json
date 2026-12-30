@@ -1346,6 +1346,18 @@
         "device_cover": "{name}, rolety",
         "device_player": "{name}"
       },
+      "overview": {
+        "title": "Przegląd",
+        "sub": "Co widać na ekranie przeglądu. Nie zależy od rotacji.",
+        "missing": "Wyszarzone: brak danych w tym domu albo na tym ekranie.",
+        "photos": "Zdjęcie",
+        "climate": "Temperatura",
+        "weather": "Pogoda",
+        "air": "Powietrze",
+        "music": "Muzyka",
+        "calendar": "Kalendarz",
+        "status": "Urządzenia wymagające uwagi"
+      },
       "turn": {
         "captions": "Podpisy zdjęć",
         "caption_hint": "Tryb Auto dobiera kolor tekstu osobno u góry i u dołu każdego zdjęcia.",
@@ -1365,10 +1377,6 @@
         "photo_mode": "Zdjęcia",
         "separate": "Osobny pokaz",
         "interleaved": "Album na cały obieg",
-        "event_preview": "Wydarzenie",
-        "follow_rotation": "Z kalendarzem",
-        "show": "Pokaż",
-        "hide": "Ukryj",
         "title": "Przełączaj ekrany",
         "sub_off": "Wyłączone: Ambient zostaje na jednym ekranie",
         "sub_on": "Włączone: {screens} po kolei",
@@ -1448,6 +1456,7 @@
       "placement": "Umiejscowienie",
       "rotation": "Strony rotacji",
       "hidden": "Urządzenia ukryte w sterowaniu",
+      "overview_hidden": "Części ukryte na przeglądzie",
       "theme": "Motyw",
       "font": "Krój pisma",
       "look": "Styl",
@@ -1594,7 +1603,6 @@
       },
       "no_contact": "brak połączenia",
       "rest_label": "Nie pracują",
-      "others_label": "Pozostałe",
       "more_count": "jeszcze {count}",
       "quiet": "Nic nie pracuje",
       "resting": {
@@ -1625,7 +1633,8 @@
         "fridge": "Lodówka",
         "floor_heating": "Ogrzewanie podłogowe",
         "water_heater": "Zasobnik CWU",
-        "battery": "Bateria"
+        "battery": "Bateria",
+        "printer_3d": "Drukarka 3D"
       },
       "mid": {
         "washer": "pralka",
@@ -1643,7 +1652,8 @@
         "fridge": "lodówka",
         "floor_heating": "ogrzewanie podłogowe",
         "water_heater": "zasobnik CWU",
-        "battery": "bateria"
+        "battery": "bateria",
+        "printer_3d": "drukarka 3D"
       },
       "state": {
         "off": "Wyłączone",
@@ -1688,7 +1698,9 @@
         "steam": "Para",
         "dry": "Suszenie",
         "cool": "Chłodzenie",
-        "anticrease": "Luzowanie"
+        "anticrease": "Luzowanie",
+        "prepare": "Przygotowanie",
+        "print": "Drukuje"
       },
       "says": {
         "off": "{name} stoi",
@@ -1727,7 +1739,10 @@
         "charging": "{name} ładuje się",
         "discharging": "{name} oddaje prąd",
         "at_rest": "{name} jest w spoczynku",
-        "finished": "{name}: gotowe"
+        "finished": "{name}: gotowe",
+        "prepare": "{name} przygotowuje wydruk",
+        "print": "{name} drukuje",
+        "lift": "{name} ma gotowy wydruk"
       },
       "all": {
         "off": "{names} stoją",
@@ -1766,7 +1781,10 @@
         "charging": "{names} ładują się",
         "discharging": "{names} oddają prąd",
         "at_rest": "{names} są w spoczynku",
-        "finished": "{names}: gotowe"
+        "finished": "{names}: gotowe",
+        "prepare": "{names} przygotowują wydruk",
+        "print": "{names} drukują",
+        "lift": "{names} mają gotowy wydruk"
       },
       "and": "{names} i {last}",
       "sheet": {
@@ -1783,7 +1801,8 @@
           "start": "Start",
           "pause": "Pauza",
           "resume": "Wznów",
-          "stop": "Przerwij program"
+          "stop": "Przerwij program",
+          "stop_print": "Anuluj wydruk"
         },
         "hold": "Przytrzymaj przycisk przez sekundę.",
         "sent": "Wysłano. Czekamy na odpowiedź urządzenia.",
@@ -1806,7 +1825,8 @@
           "error": "Przeczytaj komunikat na wyświetlaczu urządzenia.",
           "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią.",
           "no_data_power": "Moc tego urządzenia jest mierzona, ale nie ustawiono, jak z niej poznać, czy ono pracuje.",
-          "no_data": "Home Assistant nie wie, czy to urządzenie pracuje. Powiedziałby to pomiar mocy, w gniazdku albo w obwodzie, lub integracja urządzenia."
+          "no_data": "Home Assistant nie wie, czy to urządzenie pracuje. Powiedziałby to pomiar mocy, w gniazdku albo w obwodzie, lub integracja urządzenia.",
+          "done_print": "Zdejmij wydruk ze stołu."
         },
         "remote": {
           "washer": "Żeby sterować stąd, włącz zdalne sterowanie na pralce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
@@ -1863,14 +1883,34 @@
       "cost_day": "24 h: {cost}",
       "now_is": "teraz {value}",
       "room_is": "w pokoju {value}",
-      "target_is": "ustawione {value}"
+      "target_is": "ustawione {value}",
+      "unload_print": "Można zdjąć",
+      "at_layer": "warstwa {layer}",
+      "print": {
+        "job": "Wydruk",
+        "stage": "Etap"
+      },
+      "fact": {
+        "progress": "gotowe",
+        "layer": "warstwa",
+        "ends": "koniec",
+        "began": "początek",
+        "ended": "koniec",
+        "starts": "start",
+        "now": "teraz",
+        "room": "w pokoju",
+        "target": "ustawione",
+        "power": "pobór",
+        "day": "24 h"
+      }
     },
     "device": {
       "tab": {
         "control": "Kontrola",
         "media": "Media",
         "energy": "Energia",
-        "measures": "Pomiary"
+        "measures": "Pomiary",
+        "print": "Wydruk"
       },
       "charts": "Wykresy w Home Assistant",
       "gone": "Nie ma go już w Home Assistant",

@@ -1346,6 +1346,18 @@
         "device_cover": "{name} blinds",
         "device_player": "{name}"
       },
+      "overview": {
+        "title": "Overview",
+        "sub": "What the overview screen shows. The screens that turn do not change it.",
+        "missing": "Greyed out: this home or this screen has nothing for it.",
+        "photos": "Photo",
+        "climate": "Temperature",
+        "weather": "Weather",
+        "air": "Air",
+        "music": "Music",
+        "calendar": "Calendar",
+        "status": "Machines that need attention"
+      },
       "turn": {
         "captions": "Photo captions",
         "caption_hint": "Auto chooses the text colour separately at the top and bottom of each photo.",
@@ -1365,10 +1377,6 @@
         "photo_mode": "Photos",
         "separate": "Separate show",
         "interleaved": "One album per pass",
-        "event_preview": "Next event",
-        "follow_rotation": "With calendar",
-        "show": "Show",
-        "hide": "Hide",
         "title": "Turn through screens",
         "sub_off": "Off: Ambient stays on one screen",
         "sub_on": "On: {screens} in turn",
@@ -1448,6 +1456,7 @@
       "placement": "Placement",
       "rotation": "Rotation pages",
       "hidden": "Devices left out of Controls",
+      "overview_hidden": "Parts left out of the overview",
       "theme": "Theme",
       "font": "Typeface",
       "look": "Look",
@@ -1594,7 +1603,6 @@
       },
       "no_contact": "no connection",
       "rest_label": "Not running",
-      "others_label": "Others",
       "more_count": "{count} more",
       "quiet": "Nothing is running",
       "resting": {
@@ -1625,7 +1633,8 @@
         "fridge": "Fridge",
         "floor_heating": "Floor heating",
         "water_heater": "Hot water tank",
-        "battery": "Battery"
+        "battery": "Battery",
+        "printer_3d": "3D printer"
       },
       "mid": {
         "washer": "washing machine",
@@ -1643,7 +1652,8 @@
         "fridge": "fridge",
         "floor_heating": "floor heating",
         "water_heater": "hot water tank",
-        "battery": "battery"
+        "battery": "battery",
+        "printer_3d": "3D printer"
       },
       "state": {
         "off": "Off",
@@ -1688,7 +1698,9 @@
         "steam": "Steam",
         "dry": "Drying",
         "cool": "Cooling",
-        "anticrease": "Loosening"
+        "anticrease": "Loosening",
+        "prepare": "Preparing",
+        "print": "Printing"
       },
       "says": {
         "off": "{name} is off",
@@ -1727,7 +1739,10 @@
         "charging": "{name} is charging",
         "discharging": "{name} is giving power",
         "at_rest": "{name} is at rest",
-        "finished": "{name} is done"
+        "finished": "{name} is done",
+        "prepare": "{name} is preparing a print",
+        "print": "{name} is printing",
+        "lift": "{name} has a finished print"
       },
       "all": {
         "off": "{names} are off",
@@ -1766,7 +1781,10 @@
         "charging": "{names} are charging",
         "discharging": "{names} are giving power",
         "at_rest": "{names} are at rest",
-        "finished": "{names} are done"
+        "finished": "{names} are done",
+        "prepare": "{names} are preparing a print",
+        "print": "{names} are printing",
+        "lift": "{names} have a finished print"
       },
       "and": "{names} and {last}",
       "sheet": {
@@ -1783,7 +1801,8 @@
           "start": "Start",
           "pause": "Pause",
           "resume": "Resume",
-          "stop": "Cancel program"
+          "stop": "Cancel program",
+          "stop_print": "Cancel print"
         },
         "hold": "Hold the button for one second.",
         "sent": "Sent. Waiting for the machine to answer.",
@@ -1806,7 +1825,8 @@
           "error": "Read the message on the machine's display.",
           "offline": "Check that the machine has power and a network connection.",
           "no_data_power": "The power of this device is measured, but the home is not set up to tell from it whether the device works.",
-          "no_data": "Home Assistant is not told whether this device works. A meter of its power, in a plug or in its circuit, or an integration of the device, would tell it."
+          "no_data": "Home Assistant is not told whether this device works. A meter of its power, in a plug or in its circuit, or an integration of the device, would tell it.",
+          "done_print": "Take the print off the bed."
         },
         "remote": {
           "washer": "To control it from here, switch on remote control at the washing machine. Many machines ask for this before every start.",
@@ -1863,14 +1883,34 @@
       "cost_day": "24 h: {cost}",
       "now_is": "now {value}",
       "room_is": "{value} in the room",
-      "target_is": "set to {value}"
+      "target_is": "set to {value}",
+      "unload_print": "Print is ready",
+      "at_layer": "layer {layer}",
+      "print": {
+        "job": "Print",
+        "stage": "Stage"
+      },
+      "fact": {
+        "progress": "progress",
+        "layer": "layer",
+        "ends": "ends",
+        "began": "started",
+        "ended": "ended",
+        "starts": "starts",
+        "now": "now",
+        "room": "in the room",
+        "target": "set to",
+        "power": "power",
+        "day": "24 h"
+      }
     },
     "device": {
       "tab": {
         "control": "Control",
         "media": "Media",
         "energy": "Energy",
-        "measures": "Measurements"
+        "measures": "Measurements",
+        "print": "Print"
       },
       "charts": "Charts in Home Assistant",
       "gone": "No longer in Home Assistant",

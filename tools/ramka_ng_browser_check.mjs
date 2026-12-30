@@ -94,6 +94,11 @@ const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty:
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
+  // The overview's photo, tapped: its window, also in Editorial, whose cards have no background to lend it.
+  for (const s of ["1280x800", "820x1180"]) for (const look of ["sharp", "editorial"]) for (const k of Object.keys(THEMES)) {
+    const [width, height] = size(s);
+    cases.push({ name: `photo-window-${look}-${k}-${s}`, query: { ui: "ambient", placement: "near", music: "paused", theme: THEMES[k], look, lang: "pl", ambientC: "home", tap: '[data-widget="photo"]', expect: ".amb dialog[open] img" }, width, height });
+  }
   for (const [view, theme, dims, photoShadow, options] of [
     ["photos", "light", "1100x720", "subtle", {ui:"dashboard", page:"photos"}],
     ["phone", "dark", "390x844", "off", {ui:"dashboard", page:"photos"}],
@@ -177,6 +182,15 @@ export function matrix() {
   for (const [screen, width, height, theme] of [["climate", 1280, 800, "dark"], ["photos", 1280, 800, "dark"], ["climate", 820, 1180, "light"], ["climate", 1180, 820, "light"], ["photos", 390, 844, "dark"]])
     for (const on of [false, true]) cases.push({ name: `ambient-pause-${screen}-${width}-${on ? "on" : "off"}`, query: { ui: "ambient", placement: "far", theme, rotation: "overview,climate,photos", up: screen === "photos" ? "2" : "1", lang: "pl", music: "paused", rotate: "1", ...(width > 560 ? { attn: "2" } : {}),
       ...(on ? { tap: "[data-rotation-pause]" } : {}), expect: `[data-rotation-pause=${on ? "on" : "''"}]` }, width, height });
+  // The overview's own parts (SPEC-111 amendment 2): the music beside the event, alone in its row, and with little else.
+  for (const [name, width, height, placement, extra] of [["far", 1280, 800, "far", {}], ["far", 800, 1280, "far", {}], ["near", 1180, 820, "near", {}], ["empty", 1100, 720, "far", { nosensor: "1" }],
+    ["alone", 1280, 800, "far", { ovhidden: "calendar" }], ["few", 1280, 800, "far", { ovhidden: "climate,air,calendar" }], ["only", 1280, 800, "far", { ovhidden: "photos,climate,weather,air,calendar" }]])
+    cases.push({ name: `ambient-overview-music-${name}-${width}`, query: { ui: "ambient", placement, theme: "dark", lang: "pl", musicmode: "rotation", ...extra, expect: "[data-widget=playing]:not([hidden])" }, width, height });
+  for (const [width, height] of [[1280, 800], [500, 860]])
+    cases.push({ name: `settings-overview-${width}`, query: { ui: "dashboard", page: "settings", placement: "near", theme: "dark", lang: "pl", co2: "1", ovhidden: "calendar", show: "[data-part=music]", expect: "[data-part=music][aria-pressed=true],[data-part=calendar][aria-pressed=false]" }, width, height });
+  cases.push({ name: "settings-overview-missing", query: { ui: "dashboard", page: "settings", placement: "hand", theme: "dark", lang: "pl", show: "[data-part=music]", ovhidden: "climate",
+    expect: "[data-part=air]:disabled,[data-part=weather]:disabled,[data-part-hint]" }, width: 1280, height: 800 });
+  cases.push({ name: "ambient-overview-noweather-1180", query: { ui: "ambient", placement: "near", theme: "dark", lang: "pl", music: "paused", ovhidden: "weather" }, width: 1180, height: 820 });
   // The notice centre (SPEC-078) on the wall tablet's WebView and in portrait: open over the
   // Dashboard in hub mode (three active notices from three components, one with a long title, one
   // stale; one quiet; one hidden), in Polish too, and in legacy mode (the attention items); a line
@@ -249,6 +263,8 @@ export function matrix() {
     // What the sun should give (SPEC-107): long summer days and short ones, in the longest names.
     cases.push({ name: `energy-forecast-day-${s}`, query: { ...page, theme: "light", energy: "sun", lang: "de", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
     cases.push({ name: `energy-forecast-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
+    // Editorial's cards have no colour of their own: the bars must show all the same.
+    for (const k of Object.keys(THEMES)) cases.push({ name: `energy-forecast-editorial-${k}-${s}`, query: { ...page, theme: THEMES[k], look: "editorial", energy: "sun", lang: "pl", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
     // Does the tariff pay (SPEC-116).
     cases.push({ name: `energy-tariff-day-${s}`, query: { ...page, theme: "light", energy: "sun", lang: "de", page: "energy/tariff", expect: "energy-tariff-card" }, width, height });
     cases.push({ name: `energy-tariff-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", page: "energy/tariff", expect: "energy-tariff-card" }, width, height });
@@ -282,6 +298,7 @@ export function matrix() {
   for (const s of ["500x860", "1100x600", ...SIZES]) for (const [lang, theme] of [["pl", "dark"], ["de", "light"]]) {
     const [width, height] = size(s);
     cases.push({ name: `weather-page-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme, lang, energy: "mix", weather: "weather,radar,clouds", page: "weather", expect: ".wx-week" }, width, height });
+    cases.push({ name: `weather-page-editorial-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme, look: "editorial", lang, energy: "mix", weather: "weather,radar,clouds", page: "weather", expect: ".wx-week" }, width, height });
   }
   // Its long names beside the pill and the bell, also with Home Assistant's own sidebar and on an upright tablet.
   for (const s of ["800x1280", "908x800", "1024x768", ...SIZES]) for (const lang of ["pl", "de"]) {
@@ -349,28 +366,27 @@ export function matrix() {
     cases.push({ name: `appliances-lost3-day-${s}`, query: { ...page, theme: "light", machines: "lost3" }, width, height });
     cases.push({ name: `appliances-long-night-${s}`, query: { ...page, theme: "dark", machines: "long", lang: "de" }, width, height });
     cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
-    // More than three machines on one screen (widgets/appliance-layout.js): large ones over a strip, tiles, names, the number and its list.
+    // A room of more than three devices stands like the whole home: what works in front, the rest a list with pictures, however many.
     const room = (name, query) => cases.push({ name: `appliances-room-${name}-${s}`, query: { ...page, theme: "dark", ...query }, width, height });
     // With meters: the light line on cards and on tiles, as the room for each shrinks.
     for (const n of ["3-3", "4-2", "6-5", "12-12", "14-14"]) room(`${n}-watts-night`, { machines: `room-${n}-watts` });
-    room("4-1-night", { machines: "room-4-1", expect: ".apl[data-strip] .apc" });
+    room("4-1-night", { machines: "room-4-1", expect: ".aph .ast,.aph .asr", absent: ".apc" });
     room("6-3-day", { machines: "room-6-3", theme: "light" });
     room("6-3-de", { machines: "roomlong-6-3", lang: "de" });
-    // Large to tile and back once every picture is in the cache.
-    room("change-tiles-night", { machines: "room-6-1", then: "room-6-5", expect: ".tiles .apt" });
-    room("change-back-day", { machines: "room-6-1", then: "room-6-5,room-6-2", theme: "light", expect: ".apl[data-strip] .apt" });
-    room("6-5-night", { machines: "room-6-5", expect: ".tiles .apt", absent: ".apc" });
-    room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".names .apn" });
-    room("9-0-night", { machines: "room-9-0", expect: ".tiles .apt[data-form]", absent: ".apn[data-machine]" });
-    room("12-0-day", { machines: "room-12-0", theme: "light", expect: ".tiles .apt[data-form]" });
+    // From the list to a tile and back once every picture is in the cache.
+    room("change-tiles-night", { machines: "room-6-1", then: "room-6-5", expect: ".aph .ast" });
+    room("change-back-day", { machines: "room-6-1", then: "room-6-5,room-6-2", theme: "light", expect: ".aph .ast,.aph .asr" });
+    room("6-5-night", { machines: "room-6-5", expect: ".aph .ast", absent: ".apc" });
+    room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".aph .asr" });
+    room("9-0-night", { machines: "room-9-0", expect: width > 560 ? ".aph .ast" : ".aph .asr" });
+    room("12-0-day", { machines: "room-12-0", theme: "light", expect: width > 560 ? ".aph .ast" : ".aph .asr" });
     // Long names and an end on the next day: no word may break or leave its tile.
     for (const n of ["6-5", "12-12", "13-12", "20-14"]) room(`${n}-late-de`, { machines: `roomlong-${n}-late`, lang: "de" });
-    room("14-14-night", { machines: "room-14-14", expect: ".tiles .apt[data-form]" });
-    room("14-14-open-day", { machines: "room-14-14-open", theme: "light", expect: ".tiles .apt[data-form]" });
+    room("14-14-night", { machines: "room-14-14", expect: ".aph .ast" });
+    room("14-14-open-day", { machines: "room-14-14-open", theme: "light", expect: ".aph .ast" });
     room("12-4-de", { machines: "roomlong-12-4", lang: "de" });
-    room("16-5-night", { machines: "room-16-5", expect: "[data-more]:not([hidden])" });
+    room("16-5-night", { machines: "room-16-5", expect: ".aph .asr" });
     room("20-14-day", { machines: "room-20-14", theme: "light" });
-    room("list-night", { machines: "room-16-5", tap: ".apl [data-more]", expect: ".sheet.on .apm" });
     // A machine's sheet (widgets/appliance-sheet.js), opened by a tap on its card.
     const sheet = { ...page, tap: '.apc[data-machine="washer"]', expect: ".sheet.on .aps" };
     cases.push({ name: `appliances-sheet-ready-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", expect: '.sheet.on [data-act="start"],[data-role="delay"]' }, width, height });
@@ -391,8 +407,14 @@ export function matrix() {
     for (const [e, theme, lang] of [["cooker", "dark", "pl"], ["cooker", "light", "de"], ["cookerdone", "light", "en"], ["nodata", "dark", "pl"], ["nodata", "light", "de"], ["nodatamany", "dark", "pl"], ["strange", "light", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     for (const [e, theme, lang] of [["oven", "dark", "pl"], ["hob", "dark", "pl"], ["kettle", "dark", "pl"], ["coffee", "dark", "pl"], ["coffee", "light", "de"], ["espresso", "dark", "pl"], ["espresso", "light", "de"], ["fridge", "dark", "pl"], ["cookall", "dark", "pl"], ["cookall", "light", "de"], ["cookrest", "light", "pl"], ["kitchenbusy", "dark", "pl"], ["kitchenbusy", "light", "de"], ["kitchennew", "dark", "pl"], ["kitchennew", "light", "de"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     // Floor heating and hot water tank.
-    for (const [e, theme, lang] of [["floor", "dark", "pl"], ["tank", "dark", "pl"], ["heats", "light", "de"], ["heatsrest", "dark", "pl"], ["bathroom", "dark", "pl"], ["bathroom", "light", "en"], ["battery", "dark", "pl"], ["batterygives", "light", "de"], ["batteryhome", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
+    for (const [e, theme, lang] of [["floor", "dark", "pl"], ["tank", "dark", "pl"], ["heats", "light", "de"], ["heatsrest", "dark", "pl"], ["bathroom", "dark", "pl"], ["bathroom", "light", "en"], ["printer", "dark", "pl"], ["printer", "light", "de"], ["printerpause", "light", "en"], ["printerhome", "dark", "pl"], ["battery", "dark", "pl"], ["batterygives", "light", "de"], ["batteryhome", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     cases.push({ name: `appliances-sheet-nodata-night-${s}`, query: { ...page, theme: "dark", machines: "nodata", tap: '[data-machine="cooker"]', expect: ".sheet.on .dv-help:not([hidden])" }, width, height });
+    // A 3D printer (SPEC-121): its window, its tab, and what the overview names.
+    cases.push({ name: `appliances-sheet-printer-night-${s}`, query: { ...page, theme: "dark", lang: "pl", machines: "printer", tap: '[data-machine="printer"]', expect: '.sheet.on [data-act="pause"]' }, width, height });
+    cases.push({ name: `appliances-sheet-printerpause-day-${s}`, query: { ...page, theme: "light", lang: "de", machines: "printerpause", tap: '[data-machine="printer"]', expect: '.sheet.on [data-act="stop"]' }, width, height });
+    cases.push({ name: `appliances-sheet-print-night-${s}`, query: { ...page, theme: "dark", lang: "pl", machines: "printer", tap: '[data-machine="printer"]', tabs: "print", expect: ".sheet.on .dvp [data-history]" }, width, height });
+    cases.push({ name: `appliances-attention-editorial-${s}`, query: { ui: "ambient", placement: s === "500x860" ? "near" : "far", music: "paused", theme: "dark", look: "editorial", lang: "pl", machines: "attention", expect: ".amb-shortcuts [data-appliance]" }, width, height });
+    for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `appliances-attention-${k}-${s}`, query: { ui: "ambient", placement: s === "500x860" ? "near" : "far", music: "paused", theme: THEMES[k], lang, machines: "attention", expect: '.amb-shortcuts [data-appliance="washer"],.amb-shortcuts [data-appliance="printer"],.amb-shortcuts [data-appliance="dishwasher"]' }, width, height });
     // A TV (SPEC-110): on, on without a source, off, out of reach and in a full room; and its window.
     for (const [e, theme, lang] of [["tv", "dark", "pl"], ["tvhome", "light", "de"], ["tvoff", "dark", "pl"], ["tvaway", "light", "en"], ["tvbeside", "dark", "pl"], ["tvbeside", "light", "de"], ["tvmany", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     const telly = { ...page, tap: '[data-machine="tv"]', energy: "mix" };
@@ -410,9 +432,9 @@ export function matrix() {
     for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `device-paid-${k}-${s}`, query: { ...page, energy: "mix", machines: "socketshome-paid", page: "appliances/kitchen", ...from("dishwasher"), tabs: "", lang, theme: THEMES[k] }, width, height });
     // And with how much the sun gave, of the run and of each period.
     for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `device-sunny-${k}-${s}`, query: { ...page, energy: "mix", machines: "socketshome-sunny", page: "appliances/kitchen", ...from("dishwasher"), tabs: "", lang, theme: THEMES[k] }, width, height });
-    // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
+    // Real touch: two quick ones must not hold the order of the room (pages/appliances-home.js, `held`).
     if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
-      touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });
+      touch: { on: '[data-machine="washer"]', then: "room-6-5", expect: ".aph .ast", absent: ".apl" } });
     if (s === "1100x720") for (const e of ["elevens", "elevens3"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e }, width, height });
   }
   // Ambient's screens of SPEC-111: all rooms of the appliances and one of them, the wiring and the forecast; on a TV too.

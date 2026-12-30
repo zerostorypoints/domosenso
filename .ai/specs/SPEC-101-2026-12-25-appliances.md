@@ -289,31 +289,23 @@ it told when, and what is left. Room for it decides: large for one or two machin
 
 ### One screen per space
 
-The question a room answers is: what is on now, and in what state. So a space is always one screen; nothing that is on
-hides behind a swipe. A swipe leads to the next space.
+The question a room answers is: what is here, what is on now, and in what state. So a space is always one screen with every device
+of it, each with its picture; none is only a name, a number or behind a swipe. A swipe leads to the next space.
 
 | machines in the space | what it shows |
 |---|---|
 | 1 to 3 | large, moving, as above |
-| 4 to 6 | those that are active large and moving (at most three), the others as small still tiles; four or more active: all as tiles |
-| 7 to 12 | the active as tiles with state and time, the resting ones by name in one row |
-| more than 12 | the same, and the resting ones that do not fit become a number ("8 not running") that opens their list |
+| more | as the whole home: what works in large tiles, at most five; the others a list with their pictures. Nothing on: tiles of one size |
 
-- Active here is as for Ambient, and `done` counts as long as the machine says it. What is active is never cut, never a
-  number and never needs a swipe: tiles get denser.
-- No tile is without a picture: words alone cannot be told apart from a distance. Where the whole machine does not stand
-  well beside or above the words, the tile shows its telling part: the round door with the laundry, the dishwasher's window.
-  It stands large in the upper right corner, runs out of the tile and fades out before the words at the lower left. The
-  words' need decides how large it is. What a kind's telling part is, its geometry and the table of kinds say.
-- Order: error, waits for you (done, paused), running, delayed, resting; inside a group as in the inputs. An offline
-  machine rests, unless its run is still open. Nothing changes its place under a finger.
-- All resting: equal tiles up to twelve, dimmed, by the same rule for their pictures; names only for those beyond.
-- Every machine, also one that is only a name, opens its sheet with a tap and has a target of at least 44 px.
-- At most three pictures move, on the whole home up to four. Tiles are still.
-- Ambient follows the same rule with fewer words: up to three active large, more as tiles, the resting ones in one quiet
-  line. A space takes one turn.
+(2026-12-29: before, those at rest were tiles, names or a number. The owner saw fewer devices in a room than on the whole home.)
 
-Twelve per space is the size it is designed and tested for, not a limit in the inputs.
+- A large tile, here and on the whole home: under the name what the device does; the watts; and in one row the numbers, each over its name (the end, else the start, and the cost of 24 hours; of a time only the hour, once).
+  Lines of small text with several numbers in each could not be read from a distance, larger or whiter ones neither.
+- Every machine opens its window with a tap and has a target of at least 44 px. Nothing changes its place under a finger.
+- At most three pictures move, among more devices and on the whole home up to four.
+- Ambient has a rule of its own with fewer words: up to three active large, more as tiles, the resting ones in one quiet
+  line. A space takes one turn. No tile is without a picture: where the whole machine does not stand
+  well beside or above the words, the tile shows its telling part: the round door with the laundry, the dishwasher's window. What a kind's telling part is, its geometry and the table of kinds say.
 
 ### The Ambient screen
 
@@ -413,7 +405,7 @@ Layers back to front: drum, laundry, water and light, body, reflection on the gl
 Changes blend over about half a second. The state is always in words too, never by colour or motion alone.
 
 **Load.** Transforms for the pictures, one canvas at 30 frames a second at most for water, foam and mist. Nothing is
-drawn while the page is hidden, the screen is off, a sheet lies over the page or everything stands still. Per screen a setting `motion`: `full`
+drawn while the page is hidden, the screen is off, a sheet lies over the page or everything stands still; only the picture in the device's own window moves there. Per screen a setting `motion`: `full`
 (default), `calm` (turning only), `still`. If the drawing stays under 20 frames a second for 5 seconds, the screen
 goes to `calm` by itself, and after 5 more such seconds to `still`; another choice in Settings, the tablet's waking or a
 reload gives it back. The measure is a slow wall tablet. The system's reduced motion means

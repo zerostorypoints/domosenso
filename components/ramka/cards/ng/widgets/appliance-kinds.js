@@ -2,7 +2,7 @@
 // their icon; `icon`: shell/icons.js; `picture`: whose pictures widgets/appliance.js shows; `inside` and `load`: what
 // is behind the glass of the still one (appliance-still.js), and what a run puts in; `rim`: what tells the kind from
 // afar is its opening (art/appliances/geometry.js), so much wider that its frame is in it; `words`: a phase that
-// is called differently for this kind; `simple`: it is on or off and has no run, so nothing of it is waited for; `states`: its
+// is called differently for this kind; `lift`: what is done is taken off, not out; `simple`: it is on or off and has no run, so nothing of it is waited for; `states`: its
 // sensor's words as this page's, none of which a run has: a speaker that pauses keeps nobody waiting; `always`: it is
 // never off, so nobody is told that it does not run; `types`: what differs for a sort of it that its sensor names (`type`).
 const DRUM = { inside: ["drum"], load: "laundry", rim: 1.2 };
@@ -12,6 +12,7 @@ export const KINDS = {
   dryer: { icon: "washer", laundry: true, picture: "dryer", ...DRUM },
   washer_dryer: { icon: "washer", laundry: true, picture: "washer", ...DRUM },
   dishwasher: { icon: "kitchen", laundry: false, picture: "dishwasher", inside: ["dishwasher-inside", "dishwasher-hubs"], rim: 1.06, words: { wash: "dishes" } },
+  printer_3d: { icon: "printer_3d", laundry: false, picture: "printer", inside: ["printer-inside"], rim: 1, lift: true },
   // Its food lies in the window like the picture `food`, seen from above; `finished`: when it is done nothing has to be taken out.
   cooker: { icon: "cooker", laundry: false, picture: "cooker", inside: ["cooker-inside"], food: "cooker-food", rim: 1, finished: true },
   oven: { icon: "oven", laundry: false, picture: "oven", inside: ["oven-inside"], rim: 1, finished: true },

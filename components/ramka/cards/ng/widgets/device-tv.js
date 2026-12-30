@@ -115,7 +115,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     if (m.player !== next.player) { if (hold?.active || open) say("refused.changed"); shown = open = null; draft = null; }
     m = next;
     box.dataset.state = m.state;
-    box.toggleAttribute("data-narrow", ctx.size?.w < 760);
+    box.toggleAttribute("data-narrow", ctx.size?.w < 760 || (host.clientWidth > 0 && host.clientWidth < 500));
     drawActs(); drawRows();
     const last = commandOf(ctx, m.entity), busy = last?.status === "sent", wrong = !!last && !busy;
     for (const b of box.querySelectorAll("button")) if (busy) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");

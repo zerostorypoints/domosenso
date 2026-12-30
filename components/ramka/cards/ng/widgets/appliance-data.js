@@ -1,8 +1,9 @@
 // The component appliances' sensors (SPEC-101) as what the views say: machines, the spaces they stand in,
 // and their words. Reads nothing but sensor.appliances_*; the rules are the component's.
 import { formatDate } from "../../lib/i18n.js";
+import { minutesOf, printReadings, printerSources } from "../../lib/printer.js";
 import { kindOf } from "./appliance-kinds.js";
-import { isOn, layoutOf } from "./appliance-layout.js";
+import { isOn, layoutOf, rank } from "./appliance-layout.js";
 import { ownCost, ownRate } from "./cost.js";
 import { sunOf, sunSign } from "./sun-sign.js";
 import { isKnown, ownPower, wattsOf } from "./room-power.js";
@@ -37,7 +38,7 @@ export const untold = (m) => m.state === "no_data" || !!kindOf(m).always;
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, runs: a.runs, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run, power_max: a.power_max, power_typical: a.power_typical, type: a.type }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, runs: a.runs, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run, print: a.print, power_max: a.power_max, power_typical: a.power_typical, type: a.type }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 
@@ -49,17 +50,32 @@ function percentOf(ctx, id) {
   const v = parseFloat(ctx.hass.states[id]?.state);
   return Number.isFinite(v) ? Math.round(Math.min(100, Math.max(0, v))) : null;
 }
+// A 3D printer's entities as cards/lib/printer.js takes them; what its inputs do not name of stage and layer is found on the printer's device.
+export const printerItem = (m) => ({ entity: m.printer.entity, name: m.name, printer: m.printer });
+// What it prints and how far it is: {percent, layer: [n, of], stage, task}, each null where nothing says it. A reading may outlast the print, so it counts only during one.
+function printOf(ctx, print, state) {
+  const on = ["running", "paused"].includes(state), r = on || state === "error" ? printReadings(ctx.hass, { entity: print.entity, printer: print }) : {}, task = ctx.hass.states[print.task]?.state;
+  return { percent: state === "done" ? 100 : r.progress ?? null, layer: on ? r.layer ?? null : null, stage: on ? r.stage ?? null : null,
+    task: state !== "offline" && !["unknown", "unavailable", ""].includes(task ?? "") ? task : null };
+}
+// The end of a print by the time it has left, from the moment that was told; after a pause from when it went on.
+function endBy(ctx, id, sensor) {
+  const st = ctx.hass.states[id], min = minutesOf(st), told = date(st?.last_changed);
+  return min && told ? new Date(Math.max(told, date(sensor.last_changed) ?? 0) + min * MINUTE) : null;
+}
 export function machines(ctx) {
   const found = [];
   for (const id of applianceIds(ctx.hass)) {
     const st = ctx.hass.states[id], a = attributesOf(id, st);
     if (!a) continue;
+    const print = a.kind === "printer_3d" && a.print?.entity ? a.print : null, state = stateOf(a, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action);
     found.push([Number(a.order) || 0, {
       entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, runs: a.runs ?? null, name: name(a.label) ?? (said(ctx, `ng.appliances.kind.${a.kind}`) || (name(a.id) ?? id.slice(PREFIX.length))),
-      state: stateOf(a, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action), player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
-      since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
+      state, player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
+      since: date(a.since), ends: date(a.ends) ?? (print && state === "running" ? endBy(ctx, print.remaining, st) : null), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
       area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {}, most: Number(a.power_max) || null, typical: a.power_typical === true, type: a.type ?? null,
+      ...(print && { printer: print, print: printOf(ctx, print, state) }),
       ...(a.kind === "battery" && { level: st.state === "unavailable" || st.state === "offline" ? null : percentOf(ctx, a.readings?.level) }),
     }]);
   }
@@ -79,8 +95,28 @@ export function activeUntil(space, now) {
   return on.length ? Math.max(...on.map((m) => (m.state === "done" ? m.finished.getTime() + DONE_MS : Infinity))) : null;
 }
 
+// The machines' sensors, and what a 3D printer's words are read from.
+export const machineIds = (ctx) => applianceIds(ctx.hass).flatMap((id) => {
+  const print = ctx.hass.states[id].attributes?.print;
+  return print?.entity ? [...new Set([id, ...Object.values(print), ...Object.values(printerSources(ctx.hass, { entity: print.entity, printer: print }))])].filter(Boolean) : [id];
+});
+
+// Who needs somebody (SPEC-121): a machine that is done, paused or in error and has something in it to be taken out. Done lasts until the door was opened, which its sensor
+// knows; where no door is known, two hours. A fault first.
+const asks = (m, now) => ["paused", "error"].includes(m.state) || (m.state === "done" && (m.door !== null || active(m, now)));
+const emptied = (m) => runs(m) && !kindOf(m).finished;
+const ours = (ctx) => (ctx.config?.appliances_page ? spaces(ctx, { all: false }).flatMap((s) => s.machines).filter(emptied) : []);
+export const canNeed = (ctx) => ours(ctx).length > 0;
+export const needing = (ctx, now) => ours(ctx).filter((m) => asks(m, now)).sort((a, b) => rank(a) - rank(b));
+// When (ms) the first of them stops asking by time alone; null where none does.
+export function needsUntil(ctx, now) {
+  const ends = needing(ctx, now).filter((m) => m.state === "done" && m.door === null).map((m) => m.finished.getTime() + DONE_MS);
+  return ends.length ? Math.min(...ends) : null;
+}
+
 // How far a run is, 0..1; null while its end is not known.
 export function progress(m, now) {
+  if (m.state === "running" && m.print?.percent != null) return m.print.percent / 100;
   if (m.state !== "running" || !m.since || !m.ends) return null;
   const whole = m.ends - m.since;
   return whole > 0 ? Math.min(1, Math.max(0, (now - m.since) / whole)) : 1;
@@ -156,7 +192,11 @@ export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most -
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
 // small: when; power: what it draws, or a dash; cost: what that costs an hour and what it cost in the last 24 hours, where it is counted; sun: beside the first, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
+// nums: the same moments and degrees as numbers, each with the name of its label (ng.appliances.fact), what matters most first.
 // paid: false where no cost is shown, so that none is asked for.
+// How far a print is, in words: "42%" and "84/210"; "" for what is not told.
+const howFar = (ctx, m) => ({ percent: m.print?.percent != null ? percentIn(ctx, m.print.percent) : "", layer: m.print?.layer ? m.print.layer.join("/") : "" });
+const percentIn = (ctx, v) => (Math.floor(v) / 100).toLocaleString(ctx.lang, { style: "percent" });
 export function lines(ctx, m, now, { paid = true } = {}) {
   const cost = paid ? ownCost(ctx, m) : [], power = m.readings?.power, sun = cost.length && cost[0] === ownRate(ctx, m) ? sunOf(ctx, power) : null;
   return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost.length && { cost }), ...(sun && { sun: { html: sunSign(ctx, power), label: sun.label } }) };
@@ -167,31 +207,41 @@ function wordsOf(ctx, m, now) {
   const status = t(`state.${isIdle(m) ? "on" : m.state === "off" && kindOf(m).finished ? "ready" : m.state}`);
   // Without contact the start gives way to that: a card has room for two.
   const lost = m.contact === false && m.state !== "offline", began = (key) => (lost ? [] : when(key, m.since));
-  let phase = "", big = status, small = [];
+  const at = (d) => clock(ctx, d, now), start = !lost && m.since ? [["began", at(m.since)]] : [];
+  let phase = "", big = status, small = [], nums = [];
+  const far = howFar(ctx, m), told = [far.percent, far.layer && t("at_layer", { layer: far.layer })].filter(Boolean).join(" · ");
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c);
     small = [...(c.now !== null ? [t(kindOf(m).always ? "now_is" : "room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
-    return { status, phase, big, small, meter: meter(ctx, m), settings: [] };
+    nums = [...(c.now !== null ? [[kindOf(m).always ? "now" : "room", degrees(ctx, c.now)]] : []), ...(target ? [["target", target]] : [])];
+    return { status, phase, big, small, nums, meter: meter(ctx, m), settings: [] };
   }
-  if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, meter: meter(ctx, m), settings: [] };
+  if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, nums, meter: meter(ctx, m), settings: [] };
   if (!runs(m)) {
     const { title, artist } = playOf(ctx, m);
-    return { status, phase, big, small: [...[title, artist].filter(Boolean).map((s) => short(s)), ...(m.door === "open" ? [t("door.open")] : [])], title, artist, meter: meter(ctx, m), settings: [] };
+    return { status, phase, big, small: [...[title, artist].filter(Boolean).map((s) => short(s)), ...(m.door === "open" ? [t("door.open")] : [])], title, artist, nums, meter: meter(ctx, m), settings: [] };
   }
   if (m.state === "running") {
-    phase = m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "";
+    phase = m.print?.stage ?? (m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "");
     const left = m.ends ? m.ends - now : null;
     if (left !== null) big = left > 0 ? span(ctx, left) : t("soon");
+    else if (far.percent) big = far.percent;
     else if (phase) { big = phase; phase = ""; }
-    small = [...(left > 0 ? when("end", m.ends) : []), ...began("since")];
+    small = told ? [left === null && far.layer ? t("at_layer", { layer: far.layer }) : left === null ? "" : told, ...(left > 0 ? when("end", m.ends) : began("since"))].filter(Boolean) : [...(left > 0 ? when("end", m.ends) : []), ...began("since")];
+    nums = [...(left > 0 ? [["left", big], ["ends", at(m.ends)]] : []), ...start];
   } else if (m.state === "done") {
-    if (!kindOf(m).finished) big = t("unload");
+    if (!kindOf(m).finished) big = t(kindOf(m).lift ? "unload_print" : "unload");
     small = when("since", m.finished);
+    if (m.finished) nums = [["ended", at(m.finished)]];
   } else if (m.state === "delayed") {
-    if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); }
-  } else if (m.state === "paused" || m.state === "error") small = began("began");
+    if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); nums = [["until", big], ["starts", at(m.starts)]]; }
+  } else if (m.state === "paused" || m.state === "error") { small = [...(told ? [told] : []), ...began("began")]; nums = start; }
+  if (m.print && (m.state === "running" || m.state === "paused")) {
+    if (far.percent) nums.push(["progress", far.percent]);
+    if (far.layer) nums.push(["layer", far.layer]);
+  }
   if (lost) small.push(t("no_contact"));
-  return { status, phase, big, small, meter: meter(ctx, m), settings: m.state === "offline" ? [] : settings(ctx, m) };
+  return { status, phase, big, small, nums, meter: meter(ctx, m), settings: m.state === "offline" ? [] : settings(ctx, m) };
 }
 
 const SETTINGS = ["program", "temperature", "spin"];
@@ -241,13 +291,16 @@ export function facts(ctx, m, used = null) {
   return set.length > 3 ? [...set.slice(0, 2), set.at(-1)] : set;
 }
 // What the words above read beside the machine's own sensor.
-export const meterIds = (m) => [m.player, m.climate, ...[...METER, "flow", "level"].map((role) => m.readings[role])].filter(Boolean);
+export const meterIds = (m) => [m.player, m.climate, ...Object.values(m.printer ?? {}), ...[...METER, "flow", "level"].map((role) => m.readings[role])].filter(Boolean);
 export const settingIds = (m) => [...SETTINGS.map((role) => m.controls[role]).filter(Boolean), ...meterIds(m)];
 
 // The word on a machine's display while it counts no time there; "" where the picture says it.
+// Its numbers as they are shown: of a time only the hour, once. How long it is until then says the same, and so does a start whose end is known.
+export const shownNums = (nums) => nums.filter(([k]) => k !== "left" && k !== "until" && !(k === "began" && nums.some(([one]) => one === "ends")));
 export function displayWord(ctx, m) {
   if (m.kind === "battery") return m.level == null ? "" : (m.level / 100).toLocaleString(ctx.lang, { style: "percent" }).replace(/\s/g, "");
   if (m.climate) { const { target } = climateOf(ctx, m); return target === null ? "" : String(target); }
+  if (m.state === "running" && m.print?.percent != null) return percentIn(ctx, m.print.percent).replace(/\s/g, "");
   const key = m.state === "running" ? (m.kind === "dishwasher" && m.phase !== "dry" ? "dishes" : m.phase === "dry" ? "dry" : "running") : ["paused", "done"].includes(m.state) ? m.state : null;
   return key ? ctx.t(`ng.appliances.display.${key}`) : "";
 }
@@ -289,6 +342,7 @@ export function sentence(ctx, space, now) {
     // A machine that is off stands still; a unit on the wall is only switched off, and a hob does not run: it may still be hot.
     const state = ["off", "ready"].includes(m.state) && kindOf(m).finished ? "not_running" : m.state !== "off" ? m.state : m.climate ? "not_on" : m.kind === "tv" ? "switched_off" : m.state;
     if (state === "done" && kindOf(m).finished) return { name, key: "finished", does: ctx.t("ng.appliances.says.finished") };
+    if (state === "done" && kindOf(m).lift) return { name, key: "lift", does: ctx.t("ng.appliances.says.lift") };
     return { name, key: doing ? word(m) : state, does: doing || ctx.t(`ng.appliances.says.${state}`) };
   });
   if (all.length > 1 && all.every((m) => m.does === all[0].does)) {

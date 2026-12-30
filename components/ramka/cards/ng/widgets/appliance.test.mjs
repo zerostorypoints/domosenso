@@ -509,6 +509,23 @@ test("the picture moves only when the door itself changes", async () => {
   sheet.destroy();
 });
 
+test("a printer: the bed and the print follow the percent without the loop; the head goes in it, stands in a pause and goes on", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), print = (percent, state = "running", motion = "full") => options({ motion, machine: machine({ kind: "printer_3d", state, phase: "print", door: null, since: new Date(0), print: { percent } }) }), m = mountMachine(h, print(40));
+  const cut = () => layer(h, "printer-print").style.clipPath, lift = () => layer(h, "lift").style.transform, head = () => layer(h, "printer-head").style.transform;
+  assert.match(cut(), /^inset\(60%/);
+  const was = lift(), first = head();
+  m.update(print(41));
+  assert.match(cut(), /^inset\(59%/); assert.notEqual(lift(), was);
+  run(700); assert.notEqual(head(), first);
+  m.update(print(41, "paused")); run(700);
+  const stands = head(); run(700);
+  assert.deepEqual([head(), asked.size], [stands, 0]);
+  m.update(print(41, "done")); run(700);
+  assert.match(cut(), /^inset\(0%/); assert.equal(asked.size, 0);
+  m.update(print(41, "running", "still")); assert.equal(asked.size, 0);
+  m.destroy();
+});
 test("a battery's window follows its level, also while its state stays", async () => {
   const { mountMachine } = await fresh();
   const h = host(), battery = (level) => options({ machine: machine({ kind: "battery", state: "charging", phase: null, door: null, level }) }), m = mountMachine(h, battery(40)), high = () => layer(h, "charge").style.height;

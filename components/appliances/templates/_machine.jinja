@@ -50,6 +50,24 @@
 {%- set still_back = raw is none and (gone or back) -%}
 [%- endmacro -%]
 
+[#- The same from a 3D printer (SPEC-121). Its one word tells the phase too, which is therefore never left over from the run before. A print that somebody
+    cancelled ends as `failed` with this code (Bambu Lab's), which goes while the word stays: without a run or an error before it, `failed` is only the last one's. The word stays until the next print, so the fault ends before
+    it: when the door is moved, which tells that somebody was there, or after 12 hours. `failed`: when it began, and how the door was. -#]
+[%- macro printed(a) %]
+{%- set word = states('[[ a.state ]]') -%}
+{%- set told = [[ translation(a.states) ]].get(word) -%}
+{%- set gone = word in ['unknown', 'unavailable'] or told == 'gone' -%}
+{%- set cancelled = [% if a.print is defined and a.print.error is defined %]is_state('[[ a.print.error ]]', 'on') and state_attr('[[ a.print.error ]]', 'code') == '0300_400C'[% else %]false[% endif %] -%}
+{%- set failed = old.get('failed') if gone else (old.get('failed') or {'at': stamp, 'door': door}) if told == 'error' and (was_open or last not in [none, 'ready', 'off', 'done']) else none -%}
+{%- set cleared = failed is none or (door is not none and failed.door is not none and door != failed.door) or t - as_datetime(failed.at) >= timedelta(hours=12) -%}
+{%- set raw = none if gone else 'running' if told == 'prepare' else 'ready' if told == 'error' and (cancelled or cleared) else told -%}
+{%- set phase_word = 'unknown' -%}
+{%- set reported_phase = {'prepare': 'prepare', 'running': 'print'}.get(told) -%}
+{%- set strange = [word] if not gone and told is none else [] -%}
+{%- set back = old.get('back', false) or unwatched -%}
+{%- set still_back = raw is none and (gone or back) -%}
+[%- endmacro -%]
+
 [#- The same from a plug or meter, whose words are only running, ended and ready, and with them the moments they
     stand for: `began` and `quiet_since`. A reading decides, never its absence, so nothing begins or ends while the
     plug is away. A loss of up to two minutes does not disturb the counting; after a longer one it starts anew. -#]
@@ -113,13 +131,13 @@
 {%- set own = states.sensor.appliances_[[ a.id ]] -%}
 {%- set unwatched = old.get('at') is none or (own.last_updated - as_datetime(old.at)).total_seconds() | abs > 5
   or not -5 <= (t - own.last_reported).total_seconds() <= 150 -%}
-[[ measured(a) if a.power is defined else reported(a) ]]
+[[ measured(a) if a.power is defined else printed(a) if a.kind == 'printer_3d' else reported(a) ]]
 
 [#- A run is first seen in its pause only when nobody watched before. A pause that was watched is that of a
     delayed start, or the tail of a load that is done. #]
 {%- set begins = not was_open and (raw == 'running'
   or (raw == 'paused' and (last is none or back) and last not in ['delayed', 'paused'] and stage != 'done')) -%}
-{%- set open = begins or (was_open and raw in ['running', 'paused', 'delayed', 'error', none]) -%}
+{%- set open = begins or (was_open and raw in ['running', 'paused', 'delayed', [% if a.kind != 'printer_3d' %]'error', [% endif %]none]) -%}
 
 [#- The phase. Without a run the last word is kept as the one that will be left over. #]
 {%- if phase_word not in ['unknown', 'unavailable'] -%}
@@ -167,6 +185,10 @@
 {%- if raw == 'ended' or phase == 'anticrease' or unseen_end -%}
 {%- set stage = 'done' -%}
 {%- set finished = unseen_end or [% if a.power is defined %]ended_at[% else %]stamp[% endif %] -%}
+[%- if a.kind == 'printer_3d' %]
+[#- Its door may be opened while it prints: only what happens to it after the end tells that somebody was there. #]
+{%- set shut = {'closed': true, 'open': 'ajar'}.get(door, false) -%}
+[%- endif %]
 {%- elif not open -%}
 {%- set stage = 'none' -%}
 {%- endif -%}
@@ -175,7 +197,7 @@
 {%- if stage == 'done' and since and finished -%}
 {%- set last_run = {'since': since, 'finished': finished} -%}
 {%- endif -%}
-{%- if stage == 'done' and ([% if a.power is defined %]emptied or [% endif %](door == 'open' and shut) or t - as_datetime(finished) >= timedelta([% if a.kind in NEWS %]minutes=[[ NEWS[a.kind] and NEWS[a.kind] + a.power.end_after ]][% else %]hours=12 if shut else 2[% endif %])) -%}
+{%- if stage == 'done' and ([% if a.power is defined %]emptied or [% endif %][% if a.kind == 'printer_3d' %](door == 'open' and shut == true) or (door == 'closed' and shut == 'ajar')[% else %](door == 'open' and shut)[% endif %] or t - as_datetime(finished) >= timedelta([% if a.kind in NEWS %]minutes=[[ NEWS[a.kind] and NEWS[a.kind] + a.power.end_after ]][% else %]hours=12 if shut[% if a.kind == 'printer_3d' %] == true[% endif %] else 2[% endif %])) -%}
 {%- set stage = 'handled' -%}
 {%- endif -%}
 {%- if stage not in ['run', 'done'] -%}
@@ -236,6 +258,7 @@
   'memory': {'stage': stage, 'open': open, 'stale': stale, 'heard': heard, 'shut': shut, 'lost': lost, 'phase_lost': phase_lost,
     'back': still_back, 'last': known,
     [%- if a.power is defined %] 'above_since': above_since, 'quiet_since': quiet_since, 'emptied': emptied and stage == 'run',[% endif %]
+    [%- if a.kind == 'printer_3d' %] 'failed': failed,[% endif %]
     'room': [area, room_name], 'words': (words + [strange])[-20:] if strange else words}} -%}
 [#- Nothing new: `at` stays, and Home Assistant has nothing to write. #]
 {%- set held = namespace(same=not unwatched and states('sensor.appliances_[[ a.id ]]') == state and dict(old, at=none) == dict(says.memory, at=none)) -%}

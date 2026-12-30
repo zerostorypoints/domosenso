@@ -1346,6 +1346,18 @@
         "device_cover": "{name} Rollläden",
         "device_player": "{name}"
       },
+      "overview": {
+        "title": "Übersicht",
+        "sub": "Was die Übersicht zeigt. Unabhängig davon, welche Ansichten wechseln.",
+        "missing": "Ausgegraut: Dieses Zuhause oder dieser Bildschirm hat dafür nichts.",
+        "photos": "Foto",
+        "climate": "Temperatur",
+        "weather": "Wetter",
+        "air": "Luft",
+        "music": "Musik",
+        "calendar": "Kalender",
+        "status": "Geräte, die Aufmerksamkeit brauchen"
+      },
       "turn": {
         "captions": "Bildunterschriften",
         "caption_hint": "Automatisch wird die Textfarbe für jedes Foto oben und unten getrennt gewählt.",
@@ -1365,10 +1377,6 @@
         "photo_mode": "Fotos",
         "separate": "Diashow",
         "interleaved": "Ein Album pro Runde",
-        "event_preview": "Nächster Termin",
-        "follow_rotation": "Mit Kalender",
-        "show": "An",
-        "hide": "Aus",
         "title": "Durch die Ansichten wechseln",
         "sub_off": "Aus: Ambient bleibt auf einer Ansicht",
         "sub_on": "An: {screens} im Wechsel",
@@ -1448,6 +1456,7 @@
       "placement": "Platzierung",
       "rotation": "Seiten der Rotation",
       "hidden": "In der Steuerung ausgeblendete Geräte",
+      "overview_hidden": "In der Übersicht ausgeblendete Teile",
       "theme": "Design",
       "font": "Schrift",
       "look": "Stil",
@@ -1594,7 +1603,6 @@
       },
       "no_contact": "keine Verbindung",
       "rest_label": "Nicht in Betrieb",
-      "others_label": "Weitere",
       "more_count": "{count} weitere",
       "quiet": "Nichts läuft",
       "resting": {
@@ -1625,7 +1633,8 @@
         "fridge": "Kühlschrank",
         "floor_heating": "Fussbodenheizung",
         "water_heater": "Warmwasserspeicher",
-        "battery": "Batterie"
+        "battery": "Batterie",
+        "printer_3d": "3D-Drucker"
       },
       "mid": {
         "washer": "Waschmaschine",
@@ -1643,7 +1652,8 @@
         "fridge": "Kühlschrank",
         "floor_heating": "Fussbodenheizung",
         "water_heater": "Warmwasserspeicher",
-        "battery": "Batterie"
+        "battery": "Batterie",
+        "printer_3d": "3D-Drucker"
       },
       "state": {
         "off": "Aus",
@@ -1688,7 +1698,9 @@
         "steam": "Dampf",
         "dry": "Trocknen",
         "cool": "Abkühlen",
-        "anticrease": "Auflockern"
+        "anticrease": "Auflockern",
+        "prepare": "Vorbereitung",
+        "print": "Druckt"
       },
       "says": {
         "off": "{name} ist aus",
@@ -1727,7 +1739,10 @@
         "charging": "{name} lädt",
         "discharging": "{name} gibt Strom ab",
         "at_rest": "{name} ist in Ruhe",
-        "finished": "{name} ist fertig"
+        "finished": "{name} ist fertig",
+        "prepare": "{name} bereitet einen Druck vor",
+        "print": "{name} druckt",
+        "lift": "{name} hat einen fertigen Druck"
       },
       "all": {
         "off": "{names} sind aus",
@@ -1766,7 +1781,10 @@
         "charging": "{names} laden",
         "discharging": "{names} geben Strom ab",
         "at_rest": "{names} sind in Ruhe",
-        "finished": "{names} sind fertig"
+        "finished": "{names} sind fertig",
+        "prepare": "{names} bereiten einen Druck vor",
+        "print": "{names} drucken",
+        "lift": "{names} haben einen fertigen Druck"
       },
       "and": "{names} und {last}",
       "sheet": {
@@ -1783,7 +1801,8 @@
           "start": "Start",
           "pause": "Pause",
           "resume": "Fortsetzen",
-          "stop": "Programm abbrechen"
+          "stop": "Programm abbrechen",
+          "stop_print": "Druck abbrechen"
         },
         "hold": "Halte die Taste eine Sekunde lang gedrückt.",
         "sent": "Gesendet. Wir warten auf die Antwort des Geräts.",
@@ -1806,7 +1825,8 @@
           "error": "Lies die Meldung auf der Anzeige des Geräts.",
           "offline": "Prüfe, ob das Gerät Strom und eine Netzwerkverbindung hat.",
           "no_data_power": "Die Leistung dieses Geräts wird gemessen, aber es ist nicht eingerichtet, daran zu erkennen, ob es läuft.",
-          "no_data": "Home Assistant erfährt nicht, ob dieses Gerät läuft. Eine Leistungsmessung, im Stecker oder im Stromkreis, oder eine Integration des Geräts würde es melden."
+          "no_data": "Home Assistant erfährt nicht, ob dieses Gerät läuft. Eine Leistungsmessung, im Stecker oder im Stromkreis, oder eine Integration des Geräts würde es melden.",
+          "done_print": "Nimm den Druck von der Platte."
         },
         "remote": {
           "washer": "Damit du von hier aus steuern kannst, schalte an der Waschmaschine die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
@@ -1863,14 +1883,34 @@
       "cost_day": "24 h: {cost}",
       "now_is": "jetzt {value}",
       "room_is": "{value} im Raum",
-      "target_is": "eingestellt {value}"
+      "target_is": "eingestellt {value}",
+      "unload_print": "Druck abnehmen",
+      "at_layer": "Schicht {layer}",
+      "print": {
+        "job": "Druck",
+        "stage": "Schritt"
+      },
+      "fact": {
+        "progress": "Fortschritt",
+        "layer": "Schicht",
+        "ends": "Ende",
+        "began": "Beginn",
+        "ended": "Ende",
+        "starts": "Start",
+        "now": "jetzt",
+        "room": "im Raum",
+        "target": "eingestellt",
+        "power": "Leistung",
+        "day": "24 h"
+      }
     },
     "device": {
       "tab": {
         "control": "Steuerung",
         "media": "Medien",
         "energy": "Energie",
-        "measures": "Messwerte"
+        "measures": "Messwerte",
+        "print": "Druck"
       },
       "charts": "Diagramme in Home Assistant",
       "gone": "Nicht mehr in Home Assistant",

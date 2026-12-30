@@ -37,20 +37,34 @@ function minutesText(minutes) {
   return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
 }
 
-function remainingTime(reading) {
+// A duration's reading in minutes; null without one or in a unit we do not know.
+export function minutesOf(reading) {
   const value = numberReading(reading);
   const unit = reading?.attributes?.unit_of_measurement || "min";
-  if (value === null || !Object.hasOwn(MINUTE_FACTORS, unit)) return null;
+  return value === null || !Object.hasOwn(MINUTE_FACTORS, unit) ? null : value * MINUTE_FACTORS[unit];
+}
+
+function remainingTime(reading) {
+  const minutes = minutesOf(reading);
+  if (minutes === null) return null;
 
   // Home Assistant can represent a whole minute as a fractional hour with rounding noise.
-  return minutesText(Math.ceil(value * MINUTE_FACTORS[unit] - 1e-9));
+  return minutesText(Math.ceil(minutes - 1e-9));
 }
 
 // An entity on the status entity's device: the configured one, else the one with this translation
 // key (Bambu Lab's) or entity id suffix, from the frontend's registry.
+// The registry is an object of its own until it changes, so each is looked for once.
+const FOUND = new WeakMap();
 function deviceEntity(hass, item, configured, key, suffix) {
   if (configured) return configured;
-  const entities = hass?.entities ?? {};
+  const entities = hass?.entities;
+  if (!entities) return null;
+  const found = FOUND.get(entities) ?? new Map(), name = `${item.entity} ${key}`;
+  if (!found.has(name)) FOUND.set(entities, found.set(name, onDevice(entities, item, key, suffix)));
+  return found.get(name);
+}
+function onDevice(entities, item, key, suffix) {
   const device = entities[item.entity]?.device_id;
   if (!device) return null;
   const found = Object.values(entities).find((entry) => entry.device_id === device
@@ -81,6 +95,18 @@ function cancelled(hass, item) {
   return reading?.state === "on" && reading.attributes?.code === CANCEL_CODE;
 }
 
+// What a print tells beside its status: {progress (0-100), stage, layer: [current, total]}, each null when not reported.
+export function printReadings(hass, item) {
+  const states = hass?.states, printer = printerSources(hass, item);
+  const progress = numberReading(states?.[item.printer?.progress]), stage = states?.[printer.stage];
+  const current = numberReading(states?.[printer.layer]), total = numberReading(states?.[printer.layers]);
+  return {
+    progress: progress !== null && progress <= 100 ? progress : null,
+    stage: ["printing", "idle"].includes(stage?.state) ? null : stateWords(hass, stage),
+    layer: current !== null && total ? [current, total] : null,
+  };
+}
+
 // The tile's reading: status key, remaining time, progress (0-100) and, while active, the printer's
 // stage in Home Assistant's words and the layer as [current, total] (each null when not reported).
 export function printerStatus(hass, item) {
@@ -89,18 +115,7 @@ export function printerStatus(hass, item) {
   if (key === "failed" && cancelled(hass, item)) key = "cancelled";
   if (!ACTIVE.has(key)) return { key, remaining: null, progress: null, stage: null, layer: null };
 
-  const progress = numberReading(states?.[item.printer?.progress]);
-  const printer = printerSources(hass, item);
-  const stageReading = states?.[printer.stage];
-  const current = numberReading(states?.[printer.layer]);
-  const total = numberReading(states?.[printer.layers]);
-  return {
-    key,
-    remaining: remainingTime(states?.[item.printer?.remaining]),
-    progress: progress !== null && progress <= 100 ? progress : null,
-    stage: stageReading?.state === "printing" ? null : stateWords(hass, stageReading),
-    layer: current !== null && total ? [current, total] : null,
-  };
+  return { key, remaining: remainingTime(states?.[item.printer?.remaining]), ...printReadings(hass, item) };
 }
 
 async function printerSerial(hass, item) {

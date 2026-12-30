@@ -17,8 +17,8 @@
       &airrooms=<n> (n rooms with CO₂: the fixture's Home and the first n-1 rooms)
       &clockw=400|500|600 (the header clock's weight, --w-clock; 500 is the default)
       &musicmode=rotation (the music as the rotation's music step) &up=<n> (n moves up the rotation list)
-      &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
-      those screens; default the seed's overview,climate,air,photos)
+      &rotation=<ids> (the rotation list, e.g. overview,climate,photos; default the seed's
+      overview,climate,air,photos) &ovhidden=<parts> (the parts left out of the overview, e.g. photos,air)
       &notices=hub (the notices hub's entity from fixture-hass.mjs: the card in hub mode, its strings
       the fixture-notices.<lang>.json the browser check serves as /local/domosenso/notices/<lang>.json;
       without it no hub entity, so the card stays in legacy mode as before) &hub=centre|one|bell (the
@@ -26,7 +26,7 @@
       &lang=pl|de (Home Assistant's language: the card's texts and the notices strings)
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
-      first element of the card matching it, e.g. a line's Later)
+      first element of the card matching it, e.g. a line's Later) &show=<selector> (the page scrolled to it)
       &appliances=<scene>[:<kind>][,...]&motion=full|calm|still&height=<px>&fps (machines alone: appliances.mjs)
       &row=<n>&tabs=<tab> (a device tapped in the list of the devices; every tab of its window checked)
       &then=<scene>[,<scene>...] (the machines change to it once the page has loaded)
@@ -42,7 +42,7 @@
   error, a horizontal overflow, a text cut off by its card across the room (the overview's
   Inside and Air), a layer problem on the top layer (an open sheet, else the header: a text cut off
   without an ellipsis, a sheet scrolling sideways, a button under the touch size --h-ctl or covered by
-  another layer, a line's parts overlapping), the bell in Ambient, a selector of &expect missing or
+  another layer, a line's parts overlapping, the page showing through a window), the bell in Ambient, a selector of &expect missing or
   of &absent present, or a header off the mode's inset or crowded (its title, clock and the content's
   edges at --inset-amb or --inset-dash; its items 12 px apart; the content 20 px under it in Ambient,
   12 in the Dashboard), so a headless run can read it with --dump-dom. The header's figures go into
@@ -141,10 +141,12 @@
     const out = [];
     const stage = root.querySelector(".stage");
     if (!stage) return out;
-    const sheet = root.querySelector(".sheet.on .card, dialog.zoom[open] .zm-bar");
+    const sheet = root.querySelector(".sheet.on .card, dialog.zoom[open] .zm-bar, .amb dialog[open]");
     const top = sheet ?? root.querySelector(".top");
     if (!top) return out;
     const where = sheet ? "sheet" : "header";
+    // A window over the page hides it: a drawing as its background (Editorial's --card) leaves the colour see-through.
+    if (sheet?.localName === "dialog" && /^(transparent|rgba\(.*, 0(\.\d+)?\))$/.test(getComputedStyle(sheet).backgroundColor)) out.push("sheet: the page shows through the window");
     const touch = parseFloat(getComputedStyle(stage).getPropertyValue("--h-ctl")) || 44;
     const name = (el) => `${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 28)}"`;
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
@@ -251,6 +253,7 @@
     const app = document.querySelector("ramka-app");
     if (q.get("timer")) config.timers = [{ entity: "timer.kitchen", label: "Kitchen" }];      // ?timer=1: one that runs
     opts.ambientC = q.get("ambientC");
+    opts.ovhidden = q.get("ovhidden");
     opts.photoShadow = q.get("photoShadow");
     opts.photoScene = q.get("photoScene");
     if (opts.photoShadow) config.photos.index = "/local/ambient-c/index.json";
@@ -362,6 +365,7 @@
       if (!el) throw new Error(`tap: nothing matches ${q.get("tap")}`);
       el.click();
     }
+    if (q.get("show")) { await new Promise((r) => setTimeout(r, 300)); app.shadowRoot.querySelector(q.get("show")).scrollIntoView({ block: "center" }); }
     // ?open=<block>: that block of the installation diagram open.
     if (q.get("open")) {
       await new Promise((r) => setTimeout(r, 300));
@@ -443,6 +447,8 @@
       app.hass = { ...app._hass, states: { ...Object.fromEntries(kept), ...sceneMachines(scene, opts.lang) } };
     };
     for (const scene of (q.get("then") || "").split(",").filter(Boolean)) { await new Promise((r) => setTimeout(r, 700)); await window.__then(scene); }
+    // The devices travel to their new places (pages/appliances-home.js, MOVE); the check's virtual time leaves them on the way.
+    if (q.get("then")) for (const el of app.shadowRoot.querySelectorAll(".aph [data-machine]")) for (const move of el.getAnimations()) move.finish();
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow. The
     // layout is measured in the font the page asked for: a run whose Geist file was still loading
     // measured the fallback font's wider labels, and passed or failed by timing.
@@ -456,8 +462,8 @@
         const r = el.getBoundingClientRect();
         // What stands in a part made to scroll sideways may be wider than it; the part itself may not.
         if (el.parentElement?.closest("[data-scrolls], [data-strip]")) continue;
-        // A large device's picture runs out over its tile, which cuts it.
-        if (el.closest(".ast .pic")) continue;
+        // A large device's picture runs out over its tile, and over its place in its window, which cut it.
+        if (el.closest(".ast .pic, .dv-pic")) continue;
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
         if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);
@@ -579,14 +585,23 @@
           if (innerWidth > 560 && !host.closest('.stage[data-form="phone"]') && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
           if (!host.querySelector(row ? ".pic > span" : ".pic").firstElementChild?.shadowRoot?.querySelector(".frame[data-there] img, .frame > .shake img, svg")) cut.push(`${name} has no picture`);
           let low = -Infinity;
-          for (const el of host.querySelectorAll(".nm, .rm, .big, .do, .ln, .ct")) {
+          for (const el of host.querySelectorAll(".nm, .do, .big, .ct")) {
             if (el.hidden || !el.textContent) continue;
             const range = document.createRange(); range.selectNodeContents(el);
-            const r = range.getBoundingClientRect(), air = r.height / Math.max(1, new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size) * .16, dots = row || el.matches(".rm");
+            // Lines past the third of what it does are not drawn.
+            const all = range.getBoundingClientRect(), r = { left: all.left, right: all.right, width: all.width, top: all.top, bottom: Math.min(all.bottom, el.matches(".ast .do") ? el.getBoundingClientRect().bottom : all.bottom) };
+            const air = all.height / Math.max(1, new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size) * .16, dots = row;
             if (!r.width) continue;
             if (r.top + air < c.top || r.bottom - air > c.bottom || r.left < c.left || (!dots && r.right > end - 2)) cut.push(`${name} "${el.textContent}" ${r.right > end - 2 ? `over its picture (${Math.round(r.right - end)})` : "outside its tile"}`);
             if (!row && r.top + air < low - 1) cut.push(`${name} "${el.textContent}" runs into the words above it`);
             low = r.bottom - air;
+          }
+          // Its numbers and their names: in the tile, clear of the picture, of the large number and of the words on top.
+          const top = [".do", ".nm"].map((q) => host.querySelector(q)).find((el) => !el.hidden && el.textContent), big = host.querySelector(".big").getBoundingClientRect();
+          for (const el of host.querySelectorAll(".fc:not([hidden]) > span > *")) {
+            const r = el.firstChild ? (() => { const q = document.createRange(); q.selectNodeContents(el); return q.getBoundingClientRect(); })() : el.getBoundingClientRect(), air = r.height * .16;
+            if (r.right > end - 2 || r.left < c.left || r.bottom - air > c.bottom) cut.push(`${name} "${el.textContent}" outside its place`);
+            if (r.top + air < top.getBoundingClientRect().bottom - air - 1 || (r.left < big.right - 1 && r.top + air < big.bottom - big.height * .16 - 1)) cut.push(`${name} "${el.textContent}" over another word`);
           }
         }
         // Among more than three machines the names of the large ones are whole.
@@ -732,7 +747,7 @@
         if (actions && rect.right > actions.getBoundingClientRect().left) extra.push("camera details overlap controls");
       }
     }
-    for (const key of ["photo_mode","photo_title","photo_date","photo_ink","photo_vignette","photo_exif","photo_shadow","event_preview"]) {
+    for (const key of ["photo_mode","photo_title","photo_date","photo_ink","photo_vignette","photo_exif","photo_shadow"]) {
       const options = app.shadowRoot.querySelector(`[data-set="${key}"]`);
       if (!options) continue;
       const label = options.previousElementSibling.getBoundingClientRect();

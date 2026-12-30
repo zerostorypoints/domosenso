@@ -5,6 +5,7 @@
 // A TV (`screen`) has its screen as the window; `part` is the whole of it, with a little room.
 // A hob is seen from above: its window is the glow of one zone, `pot` the pot on it. `spout`: where a kettle steams. A coffee machine's window is the niche below its outlet, `cup` the cup in it; an espresso machine's `part` is its portafilter with the cup. `shut`: a fridge, of which only the display is lit.
 // A floor heating (`mat`) is seen from above; its window is the opening in the tiles, exactly under its glowing cable.
+// A 3D printer's window is its glass door. `print`: the rail's height in the picture of its chamber, and of the bed, the head and the print, which are cut to what is seen of them, width by height, the plate's upper edge and the nozzle's tip.
 // Written by the script that packs the pictures; not edited by hand.
 export const GEOMETRY = {
   "washer-closed": {"w": 880, "h": 1100, "glass": {"cx": 0.5, "cy": 0.4816, "r": 0.2778}, "display": [0.5361, 0.0758, 0.3354, 0.0895], "box": [0.1074, 0.048, 0.7915, 0.9027]},
@@ -24,6 +25,7 @@ export const GEOMETRY = {
   "floor-heating-closed": {"w": 880, "h": 1100, "mat": true, "window": [0.1592, 0.3413, 0.6834, 0.4136], "display": [0.2453, 0.7907, 0.5085, 0.0625], "box": [0.0705, 0.1945, 0.8591, 0.6864], "part": [0.0585, 0.1825, 0.8831, 0.7104]},
   "water-heater-closed": {"w": 880, "h": 1100, "window": [0.3994, 0.274, 0.2007, 0.4498], "display": [0.3232, 0.1672, 0.3526, 0.0692], "box": [0.2443, 0.0482, 0.5114, 0.9027], "part": [0.16, 0.245, 0.68, 0.54]},
   "battery-closed": {"w": 880, "h": 1100, "store": true, "window": [0.3172, 0.285, 0.3665, 0.5213], "display": [0.2952, 0.1341, 0.4096, 0.0784], "box": [0.2477, 0.0509, 0.5045, 0.9], "part": [0.12, 0.03, 0.76, 0.72]},
+  "printer-closed": {"w": 880, "h": 1100, "print": {"rail": 0.1772, "bed": {"ratio": 10.051, "top": 0.0}, "head": {"ratio": 0.699, "tip": 0.5008}, "print": {"ratio": 0.724}}, "window": [0.1508, 0.3142, 0.6912, 0.5123], "display": [0.286, 0.1922, 0.4281, 0.0756], "box": [0.1, 0.1747, 0.8, 0.7763], "part": [0.088, 0.1627, 0.824, 0.8003]},
   "speaker-closed": {"w": 880, "h": 1100, "glass": {"cx": 0.498, "cy": 0.4874, "r": 0.1905}, "box": [0.2678, 0.0482, 0.4634, 0.9027]},
 };
 // The middle of each spray arm, a fraction of the height of dishwasher-inside.

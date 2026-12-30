@@ -31,12 +31,12 @@ ${STAGE_CSS}`;
 
 // The words' sizes, least and most, by the names of design/tokens.js.
 const SIZES = {
-  near: { nm: ["--t-sub", "--t-title"], st: ["--t-cap", "--t-lead"], sub: ["--t-cap", "--t-sub"], big: ["--v-xs", "--v-l"] },
-  far: { nm: ["--t-scr-cap", "--t-scr-cond"], st: ["--t-scr-cap", "--t-scr-name"], sub: ["--t-scr-cap", "--t-scr-min"], big: ["--v-s", "--v-apl"] },
+  near: { nm: ["--t-sub", "--t-title"], sub: ["--t-cap", "--t-body"], big: ["--v-xs", "--v-l"], val: ["--t-ctl", "--v-xs"], cap: ["--t-cap", "--t-sub"] },
+  far: { nm: ["--t-scr-cap", "--t-scr-cond"], sub: ["--t-scr-cap", "--t-scr-min"], big: ["--v-s", "--v-apl"], val: ["--t-scr-cap", "--t-scr-time"], cap: ["--t-scr-cap", "--t-scr-min"] },
 };
 const FIRST = {
-  near: { nm: ["--t-sub", "--t-sheet"], st: ["--t-cap", "--t-sheet"], sub: ["--t-cap", "--t-title"], big: ["--v-s", "--v-hero"] },
-  far: { nm: ["--t-scr-cap", "--t-amb-title"], st: ["--t-scr-cap", "--t-scr-time"], sub: ["--t-scr-cap", "--t-scr-cond"], big: ["--v-m", "--v-scr-solo"] },
+  near: { nm: ["--t-sub", "--t-sheet"], sub: ["--t-cap", "--t-amb-pill"], big: ["--v-s", "--v-hero"], val: ["--t-ctl", "--t-h1"], cap: ["--t-cap", "--t-title"] },
+  far: { nm: ["--t-scr-cap", "--t-amb-title"], sub: ["--t-scr-cap", "--t-scr-cond"], big: ["--v-m", "--v-scr-solo"], val: ["--t-scr-cap", "--t-scr-big"], cap: ["--t-scr-cap", "--t-scr-cond"] },
 };
 
 // What stands in front: what works, a fault, and a load that is done and not yet taken out.
@@ -72,8 +72,9 @@ export function joined(old, list, wattsBy) {
   return stay.length ? passed(out, wattsBy) : orderOf(list, wattsBy);
 }
 
+// of: whose devices, by default the whole home's; a room of more than three devices stands like the home (pages/appliances.js).
 // far: Ambient's screen (pages/ambient-appliances.js): larger words, and only what tells what it does; its stage has the taps.
-export function mountHome(host, ctx, { far = false } = {}) {
+export function mountHome(host, ctx, { far = false, of: spacesOf = (c) => spaces(c, { all: !far }) } = {}) {
   const style = document.createElement("style"), root = document.createElement("div"), inner = document.createElement("div"), card = document.createElement("div");
   style.textContent = CSS; root.className = "aph"; inner.className = "all"; card.className = "card"; root.toggleAttribute("data-far", far);
   inner.append(card); root.append(inner); host.append(style, root);
@@ -99,7 +100,7 @@ export function mountHome(host, ctx, { far = false } = {}) {
   }
   function draw() {
     const now = new Date(), size = box();
-    all = spaces(ctx, { all: !far });
+    all = spacesOf(ctx);
     const list = all.flatMap((s) => s.machines.map((m) => ({ m, room: s.title }))), by = new Map(list.map((x) => [x.m.id, x]));
     const metered = list.some(({ m }) => m.readings?.power), front = list.filter(({ m }) => inFront(m, now)).map(({ m }) => m), ids = new Set(front.map((m) => m.id));
     // Under a finger nothing changes its place.

@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages } from "../shell/pages.js";
 import { AMBIENT, fillAreas, splitTracks, collapseRows } from "./ambient.js";
+import { APPLIANCES } from "./appliances.js";
 import "../ramka-app.js";
 
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
   back: "input_select.r_back", approach: "input_select.r_ap", rotate: "input_boolean.r_rot",
-  rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font" };
+  rotation: "input_text.r_rots", hidden: "input_text.r_hid", overview_hidden: "input_text.r_ovh", music_mode: "input_select.r_mm", theme: "input_select.r_theme", font: "input_select.r_font" };
 const CONFIG = {
   prefix: "r", lang: "en", screen: { id: "wall", label: "Wall", placement: "far", room: "living", tablet: false, stand: null },
   helpers, attention: "sensor.r_attention", weather: "weather.home", rooms: ROOMS, air_limits: LIMITS,
@@ -17,14 +18,15 @@ const CONFIG = {
 
 const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z" });
 
-function hassOf({ placement = "far", rotate = "off", rotation = "overview,climate,air,photos,calendar", over = {} } = {}) {
+function hassOf({ placement = "far", rotate = "off", rotation = "overview,climate,air,photos,calendar", overviewHidden = "", musicMode, over = {} } = {}) {
   const calls = [];
   const states = {
     ...demoStates(),
     "input_select.r_ui": st("ambient"), "input_text.r_page": st("overview"), "input_select.r_pl": st(placement),
     "input_select.r_back": st("60"), "input_select.r_ap": st("home"), "input_boolean.r_rot": st(rotate),
     "input_text.r_rots": st(rotation), "input_text.r_hid": st(""), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"),
-    "sensor.r_attention": st(0, { items: [] }), ...over,
+    "input_text.r_ovh": st(overviewHidden), ...(musicMode ? { "input_select.r_mm": st(musicMode) } : {}),
+    "media_player.living": st("idle"), "sensor.r_attention": st(0, { items: [] }), ...over,
   };
   return {
     language: "en", states, calls,
@@ -72,11 +74,11 @@ function appOf(hass, config = CONFIG) {
 }
 const $ = (app, s) => app.shadowRoot.querySelector(s);
 const amb = (app) => $(app, ".amb");
-const widgets = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].map((e) => e.dataset.widget);
-const areas = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].map((e) => e.dataset.area);
+const widgets = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].filter((e) => !e.hidden).map((e) => e.dataset.widget);
+const areas = (app) => [...app.shadowRoot.querySelectorAll(".amb-base [data-widget]")].filter((e) => !e.hidden).map((e) => e.dataset.area);
 const writes = (hass) => hass.calls.map(([, , d]) => [d.entity_id, d.option ?? d.value]);
 
-test("placement far (O2) renders photo, inside, outside, air, event (no player card)", () => {
+test("placement far (O2) renders photo, inside, outside, air, event", () => {
   const app = appOf(hassOf());
   assert.equal(amb(app).dataset.layout, "far");
   assert.equal(amb(app).dataset.orient, "landscape");
@@ -100,11 +102,19 @@ test("near: the cards keep their sizes (no far)", () => {
   assert.deepEqual([...app.shadowRoot.querySelectorAll(".amb-base [data-far]")], []);
 });
 
-test("far: the overview has no player card, playing or not; the event takes the bottom row", () => {
-  const playing = st("playing", { media_title: "So What", media_artist: "Miles Davis" });
-  const app = appOf(hassOf({ over: { "media_player.living": playing } }));
-  assert.equal($(app, '[data-widget="playing"]'), null);
-  assert.ok($(app, '[data-widget="event"]'));
+const PLAYING = { "media_player.living": st("playing", { media_title: "So What", media_artist: "Miles Davis" }) };
+const PARTS = ["photos", "climate", "weather", "air", "music", "calendar", "status"];
+const without = (...kept) => PARTS.filter((p) => !kept.includes(p)).join(",");
+test("music: a card in the bottom row while it plays, none while it does not or is switched off", () => {
+  for (const placement of ["far", "near"]) {
+    const shown = (o) => widgets(appOf(hassOf({ placement, musicMode: "off", ...o }))).includes("playing");
+    assert.equal(shown({ over: PLAYING }), true, placement);
+    assert.equal(shown({}), false, placement);
+    assert.equal(shown({ over: PLAYING, overviewHidden: "music" }), false, placement);
+  }
+  const app = appOf(hassOf({ musicMode: "off", over: PLAYING }));
+  assert.ok($(app, '.amb-group[data-group="minis"] [data-widget="playing"]'), "beside the event");
+  assert.equal($(app, '[data-widget="playing"]').dataset.far, "");
   const css = $(app, "style[data-ambient]").textContent;
   assert.match(css, /\[data-layout="far"\]\[data-orient="landscape"\][^{]*\{[^}]*grid-template-areas:\s*"photo inside outside" "photo co2 co2" "photo minis minis"/);
 });
@@ -253,8 +263,7 @@ test("a missing card gives its place to a neighbour; a row left empty to the one
     ["inside outside", "inside outside", "co2 co2", "co2 co2"]);
 });
 
-// The overview shows a card only when its screen is in the rotation list: Inside and Outside with
-// climate, Air with air, the photo with photos, the event with calendar (there is no player card). What is left takes the room, in landscape and in portrait.
+// The overview shows the parts Settings has not left out, whatever the rotation list holds. What is left takes the room, in landscape and in portrait.
 const gridOf = (app, o) => $(app, "style[data-ambient]").textContent
   .match(new RegExp(`\\[data-orient="${o}"\\][^{]*\\{[^}]*grid-template-areas:\\s*([^;]*);`))?.[1];
 const rects = (rows) => {
@@ -270,44 +279,58 @@ const rects = (rows) => {
 };
 const rowsOf = (css) => css.match(/"[^"]*"/g);
 
-test("the overview follows the rotation list: a card shows only with its screen in the list", () => {
-  const cases = [
-    ["overview,climate,air,photos,calendar", ["photo", "inside-far", "sky", "air-far", "event"]],
-    ["overview,air,photos,calendar", ["photo", "air-far", "event"]],
-    ["overview,climate,photos,calendar", ["photo", "inside-far", "sky", "event"]],
-    ["overview,climate,air,calendar", ["inside-far", "sky", "air-far", "event"]],
-    ["overview,climate,air,photos", ["photo", "inside-far", "sky", "air-far"]],
-    ["overview", ["photo", "inside-far", "sky", "air-far"]],      // no other screen: all of them, never none
-  ];
-  for (const [rotation, want] of cases) {
-    document.body.replaceChildren();
-    const app = appOf(hassOf({ rotation }));
-    assert.deepEqual(widgets(app), want, rotation);
-    for (const o of ["landscape", "portrait"]) {
-      const g = rowsOf(gridOf(app, o));
-      assert.ok(rects(g), `${rotation} ${o}: ${g}`);
-      assert.ok(!g.join(" ").includes("."), `${rotation} ${o}: no empty slot`);
+test("the overview shows its own parts, whatever the rotation holds", () => {
+  for (const rotation of ["", "overview", "overview,energy", "photos", "overview,air", "overview,climate,air,photos,calendar"]) {
+    assert.deepEqual(widgets(appOf(hassOf({ rotation }))), ["photo", "inside-far", "sky", "air-far", "event"], rotation);
+  }
+  assert.deepEqual(widgets(appOf(hassOf({ overviewHidden: "climate,calendar" }))), ["photo", "sky", "air-far"]);
+  assert.deepEqual(widgets(appOf(hassOf({ overviewHidden: "weather,photos" }))), ["inside-far", "air-far", "event"]);
+});
+
+test("every choice of parts fills the grid, in each layout and orientation", () => {
+  const { player } = CONFIG.media;
+  for (const [id, over] of [["far", {}], ["near", { screen: { ...CONFIG.screen, placement: "near" } }], ["empty", { rooms: [] }]]) {
+    const placement = id === "near" ? "near" : "far";
+    const app = appOf(hassOf({ placement, musicMode: "off", over: PLAYING }), { ...CONFIG, ...over, media: { player } });
+    assert.equal(amb(app).dataset.layout, id);
+    const h = app.hass, choices = PARTS.slice(0, 6);
+    for (let bits = 0; bits < 2 ** choices.length; bits += 1) {
+      const hidden = choices.filter((_, i) => bits & (1 << i)).join(",");
+      app.hass = { ...h, states: { ...h.states, "input_text.r_ovh": st(hidden) } };
+      for (const o of ["landscape", "portrait"]) {
+        const g = rowsOf(gridOf(app, o));
+        assert.ok(rects(g), `${id} ${o} without ${hidden}: ${g}`);
+        assert.ok(!g.join(" ").includes("."), `${id} ${o} without ${hidden}: no empty slot`);
+        const rule = $(app, "style[data-ambient]").textContent.match(new RegExp(`\\[data-orient="${o}"\\][^{]*\\{([^}]*)\\}`))[1];
+        assert.equal(/align-content: center/.test(rule), !/rows:[^;]*fr/.test(rule), `${id} ${o} without ${hidden}: low cards alone stand in the middle`);
+      }
     }
   }
 });
 
+test("near: the weather is the outside line of the temperature card, and goes with it", () => {
+  const out = (o) => $(appOf(hassOf({ placement: "near", ...o })), '[data-widget="inside"]')?.shadowRoot.querySelector("[data-out]");
+  assert.ok(out({}));
+  assert.equal(out({ overviewHidden: "weather" }), null);
+  assert.ok(widgets(appOf(hassOf({ placement: "near", overviewHidden: without("weather") }))).length > 1, "the weather alone is no card: every part shows");
+});
+
 test("only the photo left: it takes the whole overview, landscape and portrait", () => {
-  const app = appOf(hassOf({ rotation: "overview,photos" }), { ...CONFIG, media: { player: null } });
+  const app = appOf(hassOf({ overviewHidden: without("photos") }));
   assert.deepEqual(widgets(app), ["photo"]);
   for (const o of ["landscape", "portrait"]) {
     assert.ok(rowsOf(gridOf(app, o)).every((r) => /^"photo( photo)*"$/.test(r)), o);
   }
 });
 
-test("near: the room's climate and the strip with climate, its air with air, the photo with photos, the event with calendar", () => {
-  const app = appOf(hassOf({ placement: "near", rotation: "overview,air" }));
-  assert.deepEqual(widgets(app), ["co2"]);
-  for (const o of ["landscape", "portrait"]) assert.ok(rects(rowsOf(gridOf(app, o))), o);
+test("near: the room's climate and the strip are the temperature, its air the air", () => {
+  assert.deepEqual(widgets(appOf(hassOf({ placement: "near", overviewHidden: without("air") }))), ["co2"]);
+  assert.deepEqual(widgets(appOf(hassOf({ placement: "near", overviewHidden: "air,photos,calendar" }))), ["inside", "rooms"]);
 });
 
-test("a change of the rotation list rebuilds the overview", () => {
-  const app = appOf(hassOf({ rotation: "overview,climate,air,photos,calendar" }));
-  app.hass = { ...app.hass, states: { ...app.hass.states, "input_text.r_rots": st("overview,photos") } };
+test("a change of the parts rebuilds the overview", () => {
+  const app = appOf(hassOf());
+  app.hass = { ...app.hass, states: { ...app.hass.states, "input_text.r_ovh": st(without("photos")) } };
   assert.deepEqual(widgets(app), ["photo"]);
 });
 
@@ -392,7 +415,6 @@ test("a step of a screen's views (a left/right swipe, a tap on +N) restarts the 
     mount: (host) => { el = document.createElement("div"); host.append(el); return { entities: [] }; } });
   stubPage("ambient-air");
   const app = appOf(hassOf({ rotate: "on", rotation: "climate,air" }));
-  swipe(app, ...UP);
   assert.equal(amb(app).dataset.step, "climate");
   mock.timers.tick(15000);
   swipe(app, ...LEFT);
@@ -561,9 +583,21 @@ test("a local break consumes no HA steps and revocation clears every picture", a
   assert.deepEqual(writes(hass),[]);
 });
 
+test("interleaved, the pass's photo not there: the photo card goes, but stays as the overview's only one", async t => {
+  t.mock.method(globalThis,"fetch", async()=>({ok:true,json:async()=>({photos:[]})}));
+  const photos = {...CONFIG.photo, albums:"sensor.albums", index:"/local/none/index.json",seconds:"input_number.secs"};
+  const config = {...CONFIG,photos,helpers:{...helpers,photo_mode:"input_select.photos"}};
+  const over = {"input_select.photos":st("interleaved"),"sensor.albums":st(1,{chosen:["Trip"]}),"image.r_photo":st("ok"),"input_number.secs":st(10)};
+  for (const id of ["air", "photos", "plan"]) stubPage(`ambient-${id}`);
+  const shown = (overviewHidden) => widgets(appOf(hassOf({rotate:"on",rotation:"overview,air,photos,plan",overviewHidden,over}),config));
+  assert.deepEqual(shown("calendar"),["inside-far","sky","air-far"]);
+  assert.deepEqual(shown(without("photos")),["photo"]);
+  assert.deepEqual(shown(without("photos","music")),["photo"], "the music does not play");
+});
+
 test("shortcuts disappear without moving the deadline", async () => {
   stubPage("ambient-air");
-  const h = hassOf({rotate:"on",rotation:"overview,status,air",over:{"sensor.job":st("running")}});
+  const h = hassOf({rotate:"on",rotation:"overview,air",over:{"sensor.job":st("running")}});
   const app = appOf(h,{...CONFIG,status:{items:[{name:"Printer",entity:"sensor.job",printer:{entity:"sensor.job"}}]}});
   assert.ok($(app,"[data-quick]"));
   mock.timers.tick(15000);
@@ -605,8 +639,8 @@ test("timer badge lets the pass run and a modal freezes the remaining time", t =
 });
 
 test("hide on an empty screen and reset on tablet power-off", () => {
-  const h=hassOf({rotate:"on",rotation:"overview,climate",over:{"input_select.preview":st("hide"),"input_select.r_mode":st("ambient")}});
-  const cfg={...CONFIG,helpers:{...helpers,event_preview:"input_select.preview"}};
+  const h=hassOf({rotate:"on",rotation:"overview,climate",over:{"input_text.r_ovh":st("calendar"),"input_select.r_mode":st("ambient")}});
+  const cfg=CONFIG;
   const empty=appOf(h,{...cfg,rooms:[]});
   assert.equal($(empty,"[data-widget=event]"),null);
   empty.remove();
@@ -760,20 +794,46 @@ for (const mode of ["separate", "interleaved"]) {
   });
 }
 
-// A list whose screens have no card on the overview (Energy has none) would leave it black.
+// An overview with no part switched on, or none with something to show, would be black.
 test("an overview without a card gives way to the list's first screen, rotation off and on", () => {
   stubPage("ambient-energy");
   for (const rotate of ["off", "on"]) for (const placement of ["far", "near"]) {
-    const app = appOf(hassOf({ rotate, placement, rotation: "overview,energy" }));
+    const app = appOf(hassOf({ rotate, placement, rotation: "overview,energy", overviewHidden: without() }));
     assert.equal(amb(app).dataset.step, "energy", `${rotate} ${placement}`);
     assert.ok($(app, ".stub-ambient-energy"));
     app.remove();
   }
 });
 test("an overview without a card and without another screen shows all its cards", () => {
-  const app = appOf(hassOf({ rotation: "overview,energy" }));
+  const app = appOf(hassOf({ rotation: "overview", overviewHidden: without() }));
   assert.equal(amb(app).dataset.step, "overview");
-  assert.deepEqual(widgets(app).slice(0, 4), ["photo", "inside-far", "sky", "air-far"]);
+  assert.deepEqual(widgets(app), ["photo", "inside-far", "sky", "air-far", "event"]);
+});
+test("an overview that is not in the list is not shown, rotation off and on", () => {
+  for (const id of ["climate", "energy"]) stubPage(`ambient-${id}`);
+  for (const rotate of ["off", "on"]) for (const [rotation, first] of [["climate,energy", "climate"], ["energy", "energy"], ["", "overview"], ["status", "overview"]]) {
+    assert.equal(amb(appOf(hassOf({ rotate, rotation }))).dataset.step, first, `${rotate} ${rotation}`);
+  }
+});
+test("only the music, and nothing plays: the overview is passed over, alone it shows every part", () => {
+  stubPage("ambient-energy");
+  const o = { musicMode: "off", overviewHidden: without("music") };
+  assert.equal(amb(appOf(hassOf({ ...o, rotation: "overview,energy" }))).dataset.step, "energy");
+  assert.equal(amb(appOf(hassOf({ ...o, rotation: "overview,energy", over: PLAYING }))).dataset.step, "overview");
+  assert.deepEqual(widgets(appOf(hassOf({ ...o, rotation: "overview" }))), ["photo", "inside-far", "sky", "air-far", "event"]);
+});
+test("only the music, and its pause runs out: the overview goes without waiting for a new state", () => {
+  stubPage("ambient-energy");
+  const paused = { ...st("paused", { media_title: "So What" }), last_changed: new Date(NOW.getTime() - 590000).toISOString() };
+  const app = appOf(hassOf({ musicMode: "off", overviewHidden: without("music"), rotation: "overview,energy", over: { "media_player.living": paused } }));
+  assert.equal(amb(app).dataset.step, "overview");
+  mock.timers.tick(11000);
+  assert.equal(amb(app).dataset.step, "energy");
+});
+test("only the calendar, and it cannot be read: passed over", () => {
+  stubPage("ambient-energy");
+  const app = appOf(hassOf({ overviewHidden: without("calendar"), rotation: "overview,energy", over: { "calendar.family": st("unavailable") } }));
+  assert.equal(amb(app).dataset.step, "energy");
 });
 test("an overview that has a card stays the first screen, Energy the next", () => {
   stubPage("ambient-energy");
@@ -899,4 +959,28 @@ test("the pause button says its word and what a press does, and keeps the focus 
   pauseBtn(app).click();
   assert.equal(pauseBtn(app).getAttribute("aria-label"), "Paused: Turn through the screens again");
   assert.equal(app.shadowRoot.activeElement, pauseBtn(app));
+});
+
+// ---- SPEC-121: a machine of Appliances that waits
+const washer = (state, over = {}) => ({ state, last_changed: NOW.toISOString?.() ?? new Date(NOW).toISOString(), attributes: { component: "appliances", id: "washer", kind: "washer", order: 0, controls: {}, readings: {}, contact: true, door: null, area: "bath", area_name: "Bath", ...over } });
+const WITH = { ...CONFIG, appliances_page: true };
+test("a finished wash stands on the overview; a tap opens its window there, and after two hours it leaves by itself", () => {
+  const finished = new Date(Number(NOW) - 100 * 60000).toISOString();
+  const h = hassOf({ over: { "sensor.appliances_washer": washer("running") } }), app = appOf(h, WITH);
+  assert.equal($(app, "[data-appliance]"), null, "it washes: nobody is needed");
+  app.hass = { ...h, states: { ...h.states, "sensor.appliances_washer": washer("done", { finished }) } };
+  const button = $(app, '.amb-shortcuts [data-appliance="washer"]');
+  assert.ok(button);
+  button.click();
+  assert.match($(app, ".sheet").dataset.sheet ?? "", /^appliance\./);
+  assert.equal(amb(app).isConnected, true, "over Ambient");
+  app._closeSheet();
+  mock.timers.tick(21 * 60000);
+  assert.equal($(app, "[data-appliance]"), null);
+});
+test("a machine that comes only after the page is noticed", () => {
+  registerPage("appliances", APPLIANCES);
+  const h = hassOf(), app = appOf(h, WITH);
+  app.hass = { ...h, states: { ...h.states, "sensor.appliances_washer": washer("paused") } };
+  assert.ok($(app, '.amb-shortcuts [data-appliance="washer"]'));
 });

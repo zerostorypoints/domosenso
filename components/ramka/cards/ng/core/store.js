@@ -1,5 +1,5 @@
 // The Ramka's state lives in Home Assistant helpers (config.helpers: {ui, page, placement, back,
-// approach, rotate, rotation, hidden, theme, font, look, frontend?, energy_details?, appliances_mode?, appliances_motion?}). The store reads them and writes
+// approach, rotate, rotation, hidden, overview_hidden, theme, font, look, frontend?, energy_details?, appliances_mode?, appliances_motion?}). The store reads them and writes
 // them back by the helper's domain. A write shows at once (optimistic) and its own echo, the
 // helper still holding the old value for a moment, does not undo it; a different new value, an
 // automation's, does.
@@ -26,7 +26,7 @@ function save(key, values) {
 }
 
 // Helpers a home may not have yet: their first option stands in, and their absence is no fault.
-const OPTIONAL = new Set(["photo_mode", "photo_title", "photo_date", "photo_ink", "photo_vignette", "photo_exif", "photo_shadow", "event_preview", "energy_details", "music_mode", "appliances_mode", "appliances_motion"]);
+const OPTIONAL = new Set(["photo_mode", "photo_title", "photo_date", "photo_ink", "photo_vignette", "photo_exif", "photo_shadow", "event_preview", "energy_details", "music_mode", "appliances_mode", "appliances_motion", "overview_hidden"]);
 
 export function createStore(config, { now = Date.now } = {}) {
   const helpers = config?.helpers ?? {};
@@ -71,7 +71,6 @@ export function createStore(config, { now = Date.now } = {}) {
         .filter(([k, id]) => !OPTIONAL.has(k) && id && !hass?.states?.[id])
         .map(([, id]) => id);
       const oneOf = (key, options) => { const v = value(hass, key); return options.includes(v) ? v : options[0]; };
-      const previewMode = value(hass, "event_preview");
       return {
         ui: value(hass, "ui") ?? "",
         route: parseRoute(value(hass, "page")),
@@ -79,7 +78,6 @@ export function createStore(config, { now = Date.now } = {}) {
         back: value(hass, "back") ?? "",
         back_own: (own || preview) && "back" in local,      // chosen on this very device
         approach: value(hass, "approach") ?? "",
-        event_preview: ["show", "hide"].includes(previewMode) ? previewMode : "follow_rotation",
         photo_mode: value(hass, "photo_mode") === "interleaved" ? "interleaved" : "separate",
         photo_title: raw(hass, "photo_title") == null ? "on" : oneOf("photo_title", ["on", "off"]),
         photo_date: raw(hass, "photo_date") == null ? "on" : oneOf("photo_date", ["on", "off"]),
@@ -94,6 +92,8 @@ export function createStore(config, { now = Date.now } = {}) {
         appliances_motion: oneOf("appliances_motion", ["full", "calm", "still"]),
         rotation: list(value(hass, "rotation")),
         hidden: list(value(hass, "hidden")),
+        // The parts left out of the overview. Until the list is written, the older choice to hide the event holds.
+        overview_hidden: value(hass, "overview_hidden") == null && value(hass, "event_preview") === "hide" ? ["calendar"] : list(value(hass, "overview_hidden")),
         theme: value(hass, "theme") ?? "",
         font: value(hass, "font") ?? "",
         look: value(hass, "look") ?? "",

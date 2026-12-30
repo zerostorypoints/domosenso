@@ -39,13 +39,14 @@ function open(over = {}, config = CONFIG) {
 test("nothing moves under an open sheet, whichever it is; closed, the drum goes on from where it stood", () => {
   const v = open();
   run(3000);
-  for (const way of [() => v.app.shadowRoot.querySelector("[data-machine]").click(), () => v.app._openSheet("attn")]) {
+  // A device's window has its own picture, in front of the blur: that one moves.
+  for (const [way, own] of [[() => v.app.shadowRoot.querySelector("[data-machine]").click(), 1], [() => v.app._openSheet("attn"), 0]]) {
     way();
     assert.ok(v.app._sheet);
-    assert.deepEqual([asked.size, v.asleep()], [0, true]);
+    assert.deepEqual([asked.size, v.asleep()], [own, true]);
     const stood = v.drum();
     v.put({ "sensor.other": st("1"), ...washer("running", { contact: true, door: "closed" }) });
-    assert.equal(asked.size, 0, "a reading wakes nothing");
+    assert.equal(asked.size, own, "a reading wakes nothing");
     now += 60000;
     v.app.shadowRoot.querySelector(".sheet .x").click();
     assert.deepEqual([asked.size, v.asleep()], [1, false]);

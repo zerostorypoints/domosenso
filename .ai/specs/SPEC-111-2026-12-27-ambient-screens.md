@@ -64,3 +64,27 @@ Somebody who looks at a screen longer than its 20 s had only the switch in Setti
   chosen) gives way to the next screen; the turning's helper unavailable for a moment ends the pause.
 
 Not chosen: a long press (nobody finds it), a helper of Home Assistant (it would stop every browser that shares the screen), an end after some minutes (the owner wants none).
+
+## Amendment 2 (2026-12-29): the overview has its own list of cards
+
+The rotation list decided two things: which screens turn, and which cards the overview shows. A home that did not want the Climate screen in the turn
+lost the temperature on the overview too. The two are separate wishes: the overview is the home at a glance, the rotation is what follows it.
+
+- Settings has a card **Overview** after *Turn through screens*, with one chip per part of the overview: photo, temperature, weather, air, music, calendar, machines that need
+  attention (the shortcuts to a printer or a dishwasher). Every part is listed (the owner, after the first trial); what this screen's layout cannot show or the home has not is
+  greyed out, with a line that says so. Near the sofa the weather is the outside line of the temperature card: its chip turns that line off, and is greyed out without the card.
+- Every part is shown until it is switched off here. The rotation list no longer changes the overview; `status` in a stored list means nothing any more.
+- **Music** is new on the overview: a low card in the bottom row with the cover, the title and the artist, while the player plays and up to ten minutes into a pause. Otherwise
+  its neighbours take the room. With *Music in Ambient* on takeover the music screen still covers the overview; the card is seen after it is swiped away.
+- The choice is the screen's own: `input_text.<prefix>_ng_<s>_overview_hidden`, the parts left out, comma-separated, as `hidden` does for Controls. A screen with `local: true` keeps it in
+  its browser. A home that has not rendered the helper yet shows every part.
+- `input_select.<prefix>_ng_<s>_event_preview` leaves Settings. The helper stays (a stable id): while the new list was never written, `hide` still leaves the calendar out.
+- An overview with nothing to show is passed over, as before; when it is the only screen it shows every part. That covers a list with only the music while nothing plays.
+- An overview that is not in the list of screens is not shown, turning or not: Ambient starts with the list's first screen. Until now it was shown first and left for good after 20 s, which
+  only worked because the list could empty it.
+- The photo keeps one tie to the rotation: with the interleaved photo mode the overview shows a photo of the pass's album, and none while that is not loaded.
+
+**Approaches.** (a) A list of the parts left out, chosen by the owner: one card, one helper, and a part added later shows by itself. (b) A switch *as in the rotation / own*: keeps the tie
+the owner wants gone. (c) Show or hide per part, as *Photo captions* has: seven helpers and a long card.
+
+**Not in it:** the order or size of the cards, new cards for energy or the appliances.

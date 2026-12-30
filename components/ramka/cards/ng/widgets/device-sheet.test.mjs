@@ -39,16 +39,25 @@ function open(over = machine(), { ref = { machine: "m" }, aspect, lang = "pl", h
 const at = (el, type) => el.dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: 9, clientY: 9 }));
 const key = (el, k) => el.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true, composed: true, cancelable: true }));
 
-test("the head says who it is and what it does, in every tab", () => {
-  const v = open(machine("running", { since: iso(-20), ends: iso(24), phase: "rinse", door: "closed" }));
-  const line = "Płukanie · 24 min · koniec 14:54 · od 14:10 · drzwi zamknięte";
-  assert.deepEqual([v.$(".sh b").textContent, v.line()], ["Pralka", line]);
+test("the head says who it is, what it does and its numbers, in every tab", () => {
+  const v = open(machine("running", { since: iso(-20), ends: iso(24), phase: "rinse", door: "closed" })), numbers = () => v.$$(".dv-facts > span").map((s) => [...s.children].map((c) => plain(c.textContent)));
+  const line = "Płukanie · drzwi zamknięte", told = [["14:54", "koniec"]];
+  assert.deepEqual([v.$(".sh b").textContent, v.line(), numbers()], ["Pralka", line, told]);
   v.tab("measures").click();
-  assert.equal(v.line(), line);
-  for (const [state, over, says] of [["done", { finished: iso(-5), since: iso(-90) }, "Gotowe · Można wyjąć · od 14:25"], ["delayed", { starts: iso(120) }, "Czeka na start · 2 h · start 16:30"], ["ready", {}, "Nie pracuje"], ["offline", {}, "Brak połączenia"]]) {
+  assert.deepEqual([v.line(), numbers()], [line, told]);
+  for (const [state, over, says, facts] of [["done", { finished: iso(-5), since: iso(-90) }, "Gotowe · Można wyjąć", [["14:25", "koniec"]]], ["delayed", { starts: iso(120) }, "Czeka na start", [["16:30", "start"]]], ["ready", {}, "Nie pracuje", []], ["offline", {}, "Brak połączenia", []]]) {
     v.put(machine(state, over));
-    assert.equal(v.line(), says, state);
+    assert.deepEqual([v.line(), numbers()], [says, facts], state);
   }
+});
+test("its picture stands in the window as it works, and goes with it; what is only a meter has none", () => {
+  const v = open(machine("running", { since: iso(-20) })), pic = () => v.$(".sheet .dv-pic");
+  assert.ok(pic().querySelector("*").firstElementChild.shadowRoot);
+  assert.deepEqual([v.$$(".dv-pic").length, pic().dataset.weight, pic().getAttribute("aria-hidden")], [1, "work", "true"]);
+  v.put(machine("ready"));
+  assert.notEqual(pic().dataset.weight, "work");
+  v.$(".sheet .x").click(); tick(500);
+  assert.equal(v.$(".dv-pic"), null);
 });
 test("a tab for each aspect; one aspect has no row of tabs, none has the head and its help", () => {
   assert.deepEqual(open().tabs(), [["Kontrola", "true"], ["Pomiary", "false"]]);
@@ -113,7 +122,7 @@ test("a tab changed while a finger holds Start sends nothing", () => {
 });
 test("all settings are in sight with remote control off, none can be chosen, and it says why", () => {
   const v = open(machine("ready", { remote: false }));
-  assert.deepEqual(v.$$(".aps-rows .rw").map((r) => plain(r.textContent)), ["Program cotton", "Temperatura —"].map((s) => s.replace(" ", "")));
+  assert.deepEqual(v.$$(".aps-rows .rw").map((r) => plain(r.textContent)), ["Programcotton"]);
   assert.deepEqual([v.$$(".aps button").length, /zdalne sterowanie/.test(v.$(".aps-help").textContent)], [0, true]);
   v.put(machine("running", { since: iso(-5) }));
   assert.match(v.$(".aps-why").textContent, /gdy urządzenie nie pracuje/);
