@@ -15,6 +15,12 @@ client startup evidence. Never infer hook activation from a file or a successful
 
 ## Agent-operated work
 
+Before planning or editing, run `domosenso context --task <workflow>` in each selected
+worktree. For ambiguous work choose `--skill NAME --reason WHY` or explain `--no-skill`.
+Include planned files with `--path` and the current SessionStart key with `--session` when
+using project hooks. Read the returned instructions and follow the selected workflow.
+See [task context](docs/AGENT_WORKFLOW.md#task-context). First visits need no hook setup.
+
 Codex and Claude Code implement, test and perform independent technical reviews. Core maintainers
 set scope and manually accept changes; they are not expected to write code. Follow
 [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md) for session startup, hook activation and handoff.

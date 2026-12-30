@@ -23,6 +23,8 @@ def main():
     parser.add_argument('name')
     parser.add_argument('--base', default='origin/main')
     parser.add_argument('--prepare-only', action='store_true')
+    parser.add_argument('--keep-git-config', action='store_true',
+                        help='prepare a first visit without changing core.hooksPath')
     args = parser.parse_args(raw[:split])
     try:
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', args.name):
@@ -51,7 +53,7 @@ def main():
         setting = subprocess.run(['git', '-C', str(primary), 'config', '--get', 'core.hooksPath'], text=True, capture_output=True)
         if setting.returncode not in (0, 1):
             raise WorkspaceError('cannot read Git hook configuration')
-        if setting.stdout.strip() not in ('', '.githooks'):
+        if not args.keep_git_config and setting.stdout.strip() not in ('', '.githooks'):
             raise WorkspaceError(f'existing core.hooksPath={setting.stdout.strip()}; integrate guards manually, do not overwrite it')
         if args.base == 'origin/main':
             git(primary, 'fetch', 'origin', 'main', timeout=120)
@@ -66,10 +68,12 @@ def main():
         if path.exists():
             raise WorkspaceError(f'worktree already exists: {path}; resume that session explicitly')
         git(primary, 'worktree', 'add', '-b', branch, str(path), sha)
-        git(primary, 'config', '--local', 'core.hooksPath', '.githooks')
+        if not args.keep_git_config:
+            git(primary, 'config', '--local', 'core.hooksPath', '.githooks')
         workspace(path)
         print(f'Prepared {path} [{branch}]', flush=True)
-        print('Review/trust project hooks in the agent UI before task work; see docs/AGENT_WORKFLOW.md.', flush=True)
+        if not args.keep_git_config:
+            print('Review project hooks in the agent UI. See docs/AGENT_WORKFLOW.md.', flush=True)
         if args.prepare_only:
             return 0
         os.chdir(path)

@@ -41,8 +41,11 @@ test('component lines carry their field evidence',()=>{
  const c={id:'plants',summary:'Plant care.',testedHomes:1} as unknown as AgentIndexInput['components'][number];
  expect(llmsTxt({...input([]),components:[c]})).toContain('- [Plant care](https://domosenso.org/components/plants/index.md): Plant care. (Tested in 1 home)');
 });
-test('a Codex user is told to start codex, not claude',()=>{
- expect(llmsTxt(input([]))).toContain('With Codex, run `codex` instead of `claude`');
+test('the starter command opens a choice of clients without installing hooks',()=>{
+ const text=llmsTxt(input([]));
+ expect(text).toContain('Choose Codex or Claude Code');
+ expect(text).toContain('No hook setup is required');
+ expect(text).not.toContain('instead of `claude`');
 });
 test('a draft passed through visibleHowTos is absent',()=>{
  const txt=llmsTxt(input(visibleHowTos([h('a'),{...h('secret-draft'),status:'draft'}],false)));
