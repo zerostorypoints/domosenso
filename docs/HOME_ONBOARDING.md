@@ -10,9 +10,11 @@ You keep control of accounts, credentials, publication and writes to the running
 
 After cloning and running `uv sync`, run `uv run domosenso start`. Choose an installed
 Codex or Claude Code CLI, or specify `--agent codex` or `--agent claude`. The catalog
-launcher offers a named worktree at the clone's current commit and enables its Git hooks.
-Review that choice. Your client asks for project trust separately. For a first visit the
-agent uses `onboard-home` to offer a demo, a new installation or an existing one.
+launcher offers a named worktree at the clone's current commit. Review that choice.
+The client may ask for project trust. The agent runs `domosenso context --task onboard-home`
+to read the catalog workflow and offer a demo, a new installation or an existing one.
+No hook setup is required. Normal startup leaves Git and both clients' settings alone.
+Existing projects, including the catalog, may already contain hook definitions.
 
 For a return visit use the same trusted catalog from a home worktree or its parent.
 
@@ -31,6 +33,11 @@ A returning home keeps its declaration, lock, notes and customizations. For a pr
 without agent instructions, read its README and contribution guide.
 
 ## Review project hooks
+
+Optional. For a home or parent, request `domosenso --home <directory> start --setup-hooks`
+only when you want protection before supported edits. Review the proposed files.
+For everyday use the agent follows [task context](AGENT_WORKFLOW.md#task-context)
+and the project's checks. Without active hooks the editor can still write directly.
 
 A hook runs a local command when your coding assistant starts or tries to use a tool.
 `SessionStart` tells the assistant which project and rules apply. `PreToolUse` checks

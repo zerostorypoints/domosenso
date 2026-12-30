@@ -5,6 +5,11 @@ is the single instruction source. `CLAUDE.md` imports it.
 
 ## Start and resume
 
+Use the trusted catalog CLI in this worktree. Start with `domosenso context --task resume-home`.
+For edits select the actual workflow, for example `--task stage-home-update`. Include
+`--path FILE` for nested rules. Read the returned guidance. When using project hooks, pass
+`--session KEY` from the current SessionStart. Hook installation is optional.
+
 1. Verify the actual private repository, branch and linked worktree. Read this file, the
    local `docs/HOME.md` when present, and the latest private rollout journal. Recheck after
    switching projects. A profile identifies a home independently of any one physical device.
