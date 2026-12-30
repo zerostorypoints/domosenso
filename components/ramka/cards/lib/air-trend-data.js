@@ -120,7 +120,7 @@ function millis(value, unit) {
 
 // The recorder's rows of some entities, each as {t, s}: when it changed and its state text; one
 // call for all of them.
-async function historyRowsOf(hass, entityIds, start, end) {
+export async function historyRowsOf(hass, entityIds, start, end) {
   const result = await hass.callWS({
     type: "history/history_during_period",
     start_time: new Date(start).toISOString(),

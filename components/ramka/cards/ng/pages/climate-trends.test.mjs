@@ -57,9 +57,52 @@ test("cached paired statistics, room navigation, pressure and dashboard ranges",
   for (const [sub, days] of [["week",7],["month",30]]) {
     const current = page.mount(host, { ...ctx, route: { sub } });
     await tick();
-    const q = calls.at(-1);
+    const q = calls.at(-2);
+    assert.deepEqual(calls.at(-1).entity_ids, q.statistic_ids);
     assert.equal(q.period, "hour");
     assert.equal((Date.parse(q.end_time) - Date.parse(q.start_time)) / 86400000, days);
     current.destroy();
   }
+});
+
+test("paired temperature and humidity keep both sides of a loss and retry a failed refresh", async t => {
+  const now = Date.UTC(2026, 11, 6, 20);
+  t.mock.timers.enable({ apis:["Date"], now });
+  const hass = demoHass();
+  let calls = 0;
+  hass.callWS = async q => {
+    if (++calls === 2) throw Error("offline");
+    return Object.fromEntries(q.statistic_ids.map(id => [id, [60,55,10,5].map(m =>
+      ({ start:now-m*60000, mean:20+m/10 }))]));
+  };
+  const ctx = { ...ctxOf(hass), config: { climate: { rooms: ROOMS } } };
+  const host = hostOf(), view = climateTrends(true).mount(host, ctx);
+  for (const [elapsed, expected] of [[0,1],[300000,2],[329999,2],[330000,3]]) {
+    t.mock.timers.setTime(now + elapsed);
+    view.update(ctx);
+    await tick();
+    assert.equal(calls, expected);
+    for (const kind of ["temperature","humidity"]) {
+      const lines = host.querySelectorAll(".tr-" + kind + ' path[stroke="var(--ink)"]');
+      assert.ok(lines.length >= 2);
+      assert.match(lines[0].getAttribute("d"), /L/);
+      assert.match(lines[1].getAttribute("d"), /L/);
+    }
+  }
+  view.destroy();
+});
+
+test("weekly temperature and humidity split at a recorded loss inside complete hourly statistics", async () => {
+  const hass = demoHass();
+  const hour = 3600000, end = Math.floor(Date.now()/hour)*hour;
+  hass.callWS = async q => Object.fromEntries((q.statistic_ids ?? q.entity_ids).map(id => [id, q.period
+    ? [4,3,2,1].map(n => ({ start:end-n*hour, mean:24-n }))
+    : [{ s:"unavailable", lu:(end-2*hour)/1000 }, { s:"24", lu:(end-2*hour)/1000+44*60 }]]));
+  const ctx = { ...ctxOf(hass), config: { climate: { rooms: ROOMS } }, route: { sub:"week" } };
+  const host = hostOf(), view = climateTrends(false).mount(host, ctx);
+  await tick();
+  for (const kind of ["temperature","humidity"]) {
+    assert.equal(host.querySelectorAll(".tr-" + kind + ' path[stroke="var(--ink)"]').length, 2);
+  }
+  view.destroy();
 });

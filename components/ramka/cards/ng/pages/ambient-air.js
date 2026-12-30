@@ -197,8 +197,9 @@ export const AMBIENT_AIR = {
       if (!c) return;
       const paint = levelPaint(svg, c.Y, { lo: c.lo, hi: c.hi, raised: t.limits.raised, high: t.limits.high, base: tint(null), low });
       // The soft area under the line in the neutral; the hours past a limit as patches over it.
-      svg.append(el("path", { class: "ar", d: `${c.d} L${c.W} ${c.H} L0 ${c.H}Z`, ...fadedFill(svg, tint(null), [c.W, c.H], ".22") }),
-        ...exceedFill(svg, c.xy.map((p) => p[0]), ext, c.d, { raised: t.limits.raised, high: t.limits.high, low }, [c.W, c.H]));
+      svg.append(el("path", { class: "ar", d: c.area, ...fadedFill(svg, tint(null), [c.W, c.H], ".22") }),
+        ...c.runs.flatMap(r => exceedFill(svg, r.xs, ext.slice(r.start, r.start + r.xs.length), r.d,
+          { raised: t.limits.raised, high: t.limits.high, low }, [c.W, c.H])));
       for (const lim of [t.limits.raised, t.limits.high]) {
         if (lim > c.lo && lim < c.hi) svg.append(el("line", { class: "lim", x1: 0, x2: c.W, y1: c.Y(lim).toFixed(1), y2: c.Y(lim).toFixed(1) }));
       }

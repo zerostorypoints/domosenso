@@ -1,7 +1,7 @@
 // Optional paired indoor readings for Ambient and the Dashboard. Weather stays on its own page.
 import { esc, numberOf, roomName } from "../widgets/base.js";
 import { climateRooms, DAY } from "../widgets/climate-data.js";
-import { sessionCache, HOUR, FAIL_AGE } from "../widgets/history.js";
+import { cachedRead, HOUR, hourly, sessionOf } from "../widgets/history.js";
 
 const periods = { day: 1, week: 7, month: 30 };
 const ranges = { 1: "ng.status.ranges.24h", 7: "ng.status.ranges.7d", 30: "ng.status.ranges.30d" };
@@ -17,20 +17,17 @@ export function samples(rows, from, to) {
 }
 
 function history(hass, ids, days, now) {
-  const cache = sessionCache(sessions, hass, now);
+  if (days > 1) return hourly(hass, ids, now, { climate: true, days }, sessions);
   const key = [days, ...ids].join(",");
-  const hit = cache.get(key);
-  if (hit && (!hit.failed || now - hit.at < FAIL_AGE)) return hit.promise;
   const from = now - days * DAY;
-  const entry = { at: now };
-  entry.promise = Promise.resolve().then(() => hass.callWS({
-    type: "recorder/statistics_during_period", statistic_ids: ids,
-    start_time: new Date(from).toISOString(), end_time: new Date(now).toISOString(),
-    period: days === 1 ? "5minute" : "hour", types: ["mean", "min", "max"],
-  })).then(data => Object.fromEntries(ids.map(id => [id, samples(data?.[id], from, now)])))
-    .catch(() => { entry.failed = true; return {}; });
-  cache.set(key, entry);
-  return entry.promise;
+  return cachedRead(sessions, hass, now, key, {}, async () => {
+    const data = await hass.callWS({
+      type: "recorder/statistics_during_period", statistic_ids: ids,
+      start_time: new Date(from).toISOString(), end_time: new Date(now).toISOString(),
+      period: "5minute", types: ["mean", "min", "max"],
+    });
+    return Object.fromEntries(ids.map(id => [id, samples(data?.[id], from, now)]));
+  });
 }
 
 const CSS = `
@@ -88,9 +85,10 @@ function plot(el, points, start, end, interval, missing) {
   const low = Math.min(...points.map(p => p.v)), high = Math.max(...points.map(p => p.v));
   const span = Math.max(high - low, 1);
   const segments = [];
-  for (const p of points) {
-    if (!segments.length || p.t - segments.at(-1).at(-1).t > interval * 2) segments.push([]);
-    segments.at(-1).push({ t: p.t, x: (1000 * (p.t - start) / (end - start)).toFixed(2),
+  for (const [i, p] of points.entries()) {
+    const prev = points[i-1];
+    if (!prev || prev.breakAfter || p.t - prev.t >= interval * 2) segments.push([]);
+    segments.at(-1).push({ x: (1000 * ((p.plotAt ?? p.t) - start) / (end - start)).toFixed(2),
       y: (50 - (p.v - (high + low) / 2) * 82 / span).toFixed(2) });
   }
   el.innerHTML = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
@@ -121,7 +119,7 @@ export function climateTrends(ambient) {
       host.append(root);
       const q = key => root.querySelector(key);
       const buttons = root.querySelectorAll("button");
-      let index = 0, pending, data = {}, alive = true, signature;
+      let index = 0, pending, data = {}, alive = true, signature, session;
       function draw() {
         const rooms = roomsOf(ctx);
         if (!rooms.length) return;
@@ -132,8 +130,10 @@ export function climateTrends(ambient) {
         const now = Date.now(), interval = days === 1 ? 300000 : HOUR;
         const ask = history(ctx.hass, ids, days, now);
         if (ask !== pending) {
-          if (signature !== [days, ...ids].join()) data = {};
-          signature = [days, ...ids].join();
+          const next = JSON.stringify([ctx.hass.user?.id, days, ids]);
+          if (session !== sessionOf(ctx.hass) || signature !== next) data = {};
+          session = sessionOf(ctx.hass);
+          signature = next;
           pending = ask;
           ask.then(rows => { if (alive && pending === ask) { data = rows; draw(); } });
         }
@@ -151,7 +151,10 @@ export function climateTrends(ambient) {
           if (!id) continue;
           const state = ctx.state(id), v = numberOf(state);
           const unit = esc(state.attrs.unit_of_measurement ?? (type === "humidity" ? "%" : type === "temperature" ? "°" : ""));
-          const points = [...(data[id] ?? [])];
+          const rows = data[id] ?? [];
+          const points = days === 1 ? [...rows] : rows.map(r => ({
+            t: r.t, plotAt: r.plotAt, breakAfter: r.breakAfter, v: r.mean, lo: r.min ?? r.mean, hi: r.max ?? r.mean,
+          }));
           if (v != null) points.push({ t: now, v, lo: v, hi: v });
           plot(el.querySelector(".tr-plot"), points, start, now, interval, missing);
           const reading = v == null ? "—" : number.format(v);

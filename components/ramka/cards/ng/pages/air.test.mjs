@@ -190,23 +190,25 @@ test("history: fetched at most once per 5 min per series set, never on every has
   const { refresh } = mountPage(ctxOf(hass, { now }));
   await flush();
   const count = (type) => calls.filter((c) => c.type === type).length;
-  assert.equal(count("history/history_during_period"), 1);
+  assert.equal(count("history/history_during_period"), 2);
+  assert.equal(calls.filter(c => c.entity_ids?.length > 2).length, 1, "one batch for all sparks");
   assert.equal(count("recorder/statistics_during_period"), 1);
   for (let i = 0; i < 20; i++) refresh(ctxOf(hassOf({ "sensor.office_co2": st(1240 + i) }, calls), { now: new Date(NOW.getTime() + i * 1000) }));
   await flush();
-  assert.equal(count("history/history_during_period"), 1);
+  assert.equal(count("history/history_during_period"), 2);
+  assert.equal(calls.filter(c => c.entity_ids?.length > 2).length, 1, "one batch for all sparks");
   assert.equal(count("recorder/statistics_during_period"), 1);
   // Another range is another set: one more read, and then none again.
   refresh(ctxOf(hass, { sub: "24h", now }));
   refresh(ctxOf(hass, { sub: "24h", now }));
   await flush();
-  assert.equal(count("history/history_during_period"), 2);
+  assert.equal(count("history/history_during_period"), 3);
   // After five minutes the same set is read once more.
   now = new Date(NOW.getTime() + MAX_AGE + 1000);
   refresh(ctxOf(hass, { sub: "24h", now }));
   refresh(ctxOf(hass, { sub: "24h", now }));
   await flush();
-  assert.equal(count("history/history_during_period"), 3);
+  assert.equal(count("history/history_during_period"), 5);
   assert.equal(count("recorder/statistics_during_period"), 2);
 });
 
@@ -530,3 +532,37 @@ for (const initial of [0, -1, 1100]) {
     if (initial <= 0) assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /since opening/);
   });
 }
+
+test("reloaded Air splits the small spark and main CO₂ line at a recorded 44-minute loss", async () => {
+  const hass = hassOf();
+  const base = hass.callWS;
+  let offline = false;
+  hass.callWS = async q => {
+    if (offline) throw Error("socket closed");
+    const result = await base(q);
+    if (q.entity_ids) result["sensor.office_co2"] = [
+      { s:"1320", lu:at(18)/1000 }, { s:"1300", lu:at(19)/1000 },
+      { s:"unavailable", lu:at(19,40)/1000 }, { s:"1300", lu:at(20,24)/1000 },
+      { s:"1240", lu:at(20,40)/1000 },
+    ];
+    return result;
+  };
+  const ctx = ctxOf(hass);
+  const { shadow, refresh } = mountPage(ctx);
+  const checkLines = () => {
+    const spark = shadow(".air-reads").querySelector('[data-k="co2"] svg path');
+    assert.equal(spark.getAttribute("d").match(/M/g).length, 2);
+    const lines = shadow(".air-chart").querySelectorAll("path.ln");
+    assert.equal(lines.length, 2);
+    for (const line of lines) assert.match(line.getAttribute("d"), /L/);
+  };
+  await flush();
+  checkLines();
+  offline = true;
+  refresh({ ...ctx, now: () => new Date(+NOW + MAX_AGE) });
+  await flush();
+  checkLines();
+  refresh({ ...ctx, route: { page:"air", sub:"24h" } });
+  await flush();
+  assert.equal(shadow(".air-chart").querySelectorAll("path.ln").length, 1, "only live in a different range");
+});

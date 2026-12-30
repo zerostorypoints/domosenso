@@ -305,7 +305,8 @@ test("an observed gap breaks the hourly run even before Recorder catches up", as
   const now = 30*HOUR;
   const hass = {callWS:async()=>({"sensor.c":[2,1,0].map(i=>({start:now-i*HOUR,mean:1300}))})};
   const rows = await hourly(hass,["sensor.c"],now+60000,{starts:{},gaps:{"sensor.c":[now]}});
-  assert.deepEqual(rows["sensor.c"],[]);
+  assert.equal(rows["sensor.c"].length, 3);
+  assert.equal(highSince(rows["sensor.c"], 1200), null);
 });
 
 test("PM and score with no registry identity stay separate after the sole device vanishes", () => {
@@ -358,9 +359,9 @@ test("brief air interruptions keep hourly curves without crediting continuous ex
   at("unavailable", 1000);
   assert.equal((await curve(at("1800", 60000))).length, 3);
   at("unknown", 1000);
-  assert.deepEqual(await curve(at("1800", 60001)), []);
+  assert.equal((await curve(at("1800", 60001))).at(-1).breakAfter, true);
   at("unavailable", 1000);
-  assert.deepEqual(await curve(at("1800", 3000)), [], "a short gap cannot undo a longer one");
+  assert.equal((await curve(at("1800", 3000))).at(-1).breakAfter, true, "a short gap cannot undo a longer one");
 });
 
 test("a recent reconnect cannot hide an older loss or pass data from a replacement", async () => {
@@ -375,7 +376,9 @@ test("a recent reconnect cannot hide an older loss or pass data from a replaceme
   air.airScope(ctx, src);
   state.state = "800";
   const back = air.airScope(ctx, src);
-  assert.deepEqual((await hourly(ctx.hass, [id], now, back))[id], []);
+  const recovered = (await hourly(ctx.hass, [id], now, back))[id];
+  assert.equal(recovered[0].mean, 800);
+  assert.equal(recovered[0].breakAfter, true);
   ctx.airSelection = {};
   air.airScope(ctx, src);
   state.state = "unavailable";
@@ -384,4 +387,49 @@ test("a recent reconnect cannot hide an older loss or pass data from a replaceme
   state.state = "800";
   const moved = airSources(config, { [id]: { fromMs: now, deviceId: "replacement" } });
   assert.deepEqual((await hourly(ctx.hass, [id], now, air.airScope(ctx, moved)))[id], []);
+});
+
+test("44 minutes offline keep both sides of the spark and restart high CO₂ after recovery", async () => {
+  const { hourly, HOUR } = await import("./history.js");
+  const id = "sensor.c", src = airSources({ rooms: [{ id: "office", co2: id }] });
+  const start = 30 * HOUR, end = start + 44 * 60000;
+  let now = start;
+  const state = { state: "unavailable", last_changed: new Date(start).toISOString() };
+  const ctx = { now: () => new Date(now), hass: { states: { [id]: state }, callWS: async q =>
+    q.period === "hour" ? { [id]: [28,29,30,31,32].map(h => ({ start:h*HOUR, mean:1600 })) } : {} } };
+  air.airScope(ctx, src);
+  now = end;
+  state.state = "1600";
+  const scope = air.airScope(ctx, src);
+  const rows = (await hourly(ctx.hass, [id], 33*HOUR, scope))[id];
+  assert.deepEqual(rows.map(r => r.t / HOUR), [28,29,30,31,32]);
+  assert.equal(rows[1].breakAfter, true);
+  assert.equal(highSince(rows, 1500), 31*HOUR);
+});
+
+test("the detail retries a failed refresh without reusing another range, binding or user", async () => {
+  const { MAX_AGE, FAIL_AGE, HOUR } = await import("./history.js");
+  const now = 30*HOUR, id = "sensor.c";
+  let calls = 0, fail = false;
+  const hass = { connection:{}, user:{id:"a"}, callWS: async () => {
+    calls++;
+    if (fail) throw Error("offline");
+    return { [id]:[{s:"1200", lu:(now-HOUR)/1000}] };
+  }};
+  const read = (delta, hours = 4, binding = "a") =>
+    air.airSeries(hass, id, [], hours, now + delta, {binding});
+  const first = await read(0);
+  assert.equal(first.points[0].v, 1200);
+  fail = true;
+  assert.equal(await read(MAX_AGE), first);
+  assert.equal(await read(MAX_AGE + FAIL_AGE - 1), first);
+  assert.equal(calls, 2);
+  assert.equal(await read(MAX_AGE, 24), null);
+  assert.equal(await read(MAX_AGE, 4, "b"), null);
+  fail = false;
+  assert.notEqual(await read(MAX_AGE + FAIL_AGE), first);
+  assert.equal(calls, 5);
+  fail = true;
+  hass.user = {id:"b"};
+  assert.equal(await read(MAX_AGE + FAIL_AGE), null);
 });
