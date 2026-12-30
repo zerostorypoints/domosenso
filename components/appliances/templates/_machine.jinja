@@ -23,6 +23,8 @@
     emptied  power only: the door was opened in this quiet spell
     above_since, quiet_since  power only: since when it is above the limit (kept to the end of the run), and since
            when a run is quiet. They change when the limit is crossed, not with each reading.
+    spell  power with `start_energy` only: what this spell above the limit has brought (`wh`) until `at`, and what it draws
+           since (`w`). It changes with the readings before a run, and is gone once the machine runs or rests.
 #]
 [%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
 [#- {vendor's word: ours} -#]
@@ -81,6 +83,9 @@
 {%- set still_back = gone and back -%}
 {%- set above_since = old.get('above_since') -%}
 {%- set quiet_since = old.get('quiet_since') -%}
+[%- if a.power.start_energy is defined %]
+{%- set spell = old.get('spell') if gone else none -%}
+[%- endif %]
 {%- set raw = none -%}
 {%- if not gone -%}
 {%- if back -%}
@@ -90,11 +95,26 @@
 [#- What was so before this reading is known up to the loss, when there was a short one. #]
 {%- set crossed = lost_at or t -%}
 {%- if was_open -%}
+[%- if a.kind in BRIEF %]
+[#- A short use has no long pauses: until it has worked as long as `end_after`, a pause may last as long as it has worked, a minute at least. One of less than two minutes made nothing that is done. #]
+{%- set worked = as_datetime(quiet_since) - as_datetime(above_since) if quiet_since is not none and above_since is not none else timedelta(0) -%}
+{%- set quiet = quiet_since is not none and (crossed if above else t) - as_datetime(quiet_since) >= ((worked, timedelta(minutes=1)) | max, timedelta(minutes=[[ a.power.end_after ]])) | min -%}
+{%- set raw = 'running' if not quiet else 'ended' if worked >= timedelta(minutes=2) else [% if a.power.on_above is defined %]'off' if reading | float * factor <= [[ a.power.on_above ]] else [% endif %]'ready' -%}
+[%- else %]
 {%- set quiet = quiet_since is not none and (crossed if above else t) - as_datetime(quiet_since) >= timedelta(minutes=[[ a.power.end_after ]]) -%}
 {%- set raw = 'ended' if quiet else 'running' -%}
+[%- endif %]
 {%- else -%}
 {%- set above_since = above_since or (stamp if above else none) -%}
 {%- set loud = above_since is not none and (t if above else crossed) - as_datetime(above_since) >= timedelta(minutes=[[ a.power.start_after ]]) -%}
+[%- if a.power.start_energy is defined %]
+[#- A large jump is work within seconds, a small one has to last: what counts is what it has brought since it began. #]
+{%- set spell = old.get('spell') if not back else none -%}
+{%- set brought = spell.wh + spell.w * (t - as_datetime(spell.at)).total_seconds() / 3600 if above and spell else 0 -%}
+{%- set loud = loud or brought >= [[ a.power.start_energy ]] -%}
+{%- set watts = reading | float * factor -%}
+{%- set spell = none if loud or not above else spell if spell and spell.w == watts else {'wh': brought | round(3), 'w': watts, 'at': stamp} -%}
+[%- endif %]
 {%- set raw = 'running' if loud else [% if a.power.on_above is defined %]'off' if reading | float * factor <= [[ a.power.on_above ]] else [% endif %]'ready' -%}
 {%- endif -%}
 {%- endif -%}
@@ -104,7 +124,7 @@
 {%- set quiet_since = none if above else (quiet_since or stamp) -%}
 {%- elif raw is not none -%}
 {%- set quiet_since = none -%}
-{%- set above_since = none if not above else stamp if raw == 'ended' else above_since -%}
+{%- set above_since = none if not above else stamp if raw == 'ended' or was_open else above_since -%}
 {%- endif -%}
 {%- set phase_word = 'unknown' -%}
 {%- set reported_phase = none -%}
@@ -112,6 +132,8 @@
 [%- endmacro -%]
 
 [#- For how many minutes, once the end is certain, `done` is news where nothing has to be taken out at once: water cools, and a hob or a coffee machine that is off is only off. -#]
+[#- What is often used for a moment, and pauses for minutes in a long use. -#]
+[%- set BRIEF = ['cooker', 'oven'] -%]
 [%- set NEWS = {'oven': 30, 'kettle': 10, 'hob': 0, 'coffee_machine': 0} -%]
 [%- macro machine(a, order) %]
 {%- set t = now() -%}
@@ -257,7 +279,7 @@
   'new_word': strange,
   'memory': {'stage': stage, 'open': open, 'stale': stale, 'heard': heard, 'shut': shut, 'lost': lost, 'phase_lost': phase_lost,
     'back': still_back, 'last': known,
-    [%- if a.power is defined %] 'above_since': above_since, 'quiet_since': quiet_since, 'emptied': emptied and stage == 'run',[% endif %]
+    [%- if a.power is defined %] 'above_since': above_since, 'quiet_since': quiet_since,[% if a.power.start_energy is defined %] 'spell': spell,[% endif %] 'emptied': emptied and stage == 'run',[% endif %]
     [%- if a.kind == 'printer_3d' %] 'failed': failed,[% endif %]
     'room': [area, room_name], 'words': (words + [strange])[-20:] if strange else words}} -%}
 [#- Nothing new: `at` stays, and Home Assistant has nothing to write. #]

@@ -144,7 +144,7 @@ key, both or neither of `state` and `power`, an entity id that is none, `delay` 
     door: binary_sensor.dishwasher_door   # optional: a plain contact sensor
 ```
 
-(Since appliances 0.13.0 the starting values go by the kind: a coffee machine and an oven begin later, so that keeping warm or a short turn of the knob is no run, and what cooks tells by default whether it is switched on.)
+(Since appliances 0.13.0 the starting values go by the kind: a coffee machine and an oven begin once one spell above the limit has brought `start_energy`, so that a large jump counts within seconds and a pulse that keeps warm does not; an oven and a cooker end the sooner the shorter they worked, and what cooks tells by default whether it is switched on.)
 It runs once the power has been above the limit for `start_after` (default 0.1: 6 s), and has ended once it has been below
 for `end_after` (default 15): a dishwasher draws almost nothing for minutes between heating and while it soaks or
 dries. `since` is the first moment above the limit and `finished` the first of the quiet spell that proved to be the

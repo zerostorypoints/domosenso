@@ -4,10 +4,11 @@
 
 Nothing to do; what a device by its `power` says may change. The starting values by kind now tell work from only being switched on, by curves of real devices:
 
-- A coffee machine that keeps itself warm no longer runs: `start_after` 0.6 minutes (was 0.1), `end_after` 0.5 (was 5).
-- An oven runs after 2 minutes of heating (was 6 s) and has ended after 10 without (was 15); a cooker has ended after 5 (was 15).
+- New: `power.start_energy`, in Wh. A run begins once one spell above the limit has brought so much: a large jump within seconds, a small one when it lasts. By default 3.5 for a coffee machine and 3 for an oven.
+- A coffee machine that keeps itself warm by short pulses no longer runs. It has ended after half a minute without (`end_after` 0.5, was 5).
+- An oven and a cooker that were on for a moment end after a minute, without `done`; after a long use a pause may still last 10 minutes and 5 (`end_after`, both were 15).
 - A cooker, an oven, a hob and a coffee machine have `on_above` by default (2, 5, 3 and 3 W): switched on they are `ready` with `powered` true, below it `off`. An automation that waits for their `ready` as "at rest" must also take `off`.
-- Values of your own in `power` stay as they are.
+- Values of your own in `power` stay as they are; with your own `start_after` no `start_energy` is added.
 
 ## 0.12.0
 

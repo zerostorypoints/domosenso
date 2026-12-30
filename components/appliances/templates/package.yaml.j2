@@ -13,9 +13,10 @@
 [#- What cooks is known by its power alone. How long it must be quiet to have ended, in minutes, where the 15 of a wash are too long. -#]
 [%- set COOKS = ['cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
 [%- set QUIET = {'cooker': 5, 'oven': 10, 'hob': 2, 'kettle': 0.5, 'coffee_machine': 0.5} -%]
-[#- How long it must draw before it works, in minutes, where the 6 seconds of the others are too short: a coffee machine keeps itself warm by pulses of up to half a minute, and
-    heats up or brews for longer; an oven that somebody only turned on and off again has not baked. -#]
-[%- set BEGINS = {'oven': 2, 'coffee_machine': 0.6} -%]
+[#- When it works, where the 6 seconds of the others say too little: a coffee machine keeps itself warm by pulses, as strong as those it brews with, only shorter. It works once
+    one spell above the limit has brought so much energy, in Wh: at 2000 W after 6 seconds, at 500 W after 25. At the latest after so many minutes: a pump draws little. -#]
+[%- set ENERGY = {'oven': 3, 'coffee_machine': 3.5} -%]
+[%- set BEGINS = {'oven': 0.5, 'coffee_machine': 0.42} -%]
 [#- Above so many watts it is switched on, though it does not work: its display and electronics. A kettle draws nothing while it stands. -#]
 [%- set AWAKE = {'cooker': 2, 'oven': 5, 'hob': 3, 'coffee_machine': 3} -%]
 [#- The limit a device works above, in W, where neither the input nor its least power tells one: a start, to be set by its own curve. -#]
@@ -199,11 +200,18 @@
 [%- set _ = fridges.append(dict(a, order=order, readings=dict(shown, **(a.readings | default({}))))) -%]
 [%- elif a.power is defined -%]
 [%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': power has no ' ~ k) ]][% endfor -%]
-[[ known(id ~ '.power', a.power, ['entity', 'above', 'on_above', 'start_after', 'end_after']) ]]
+[[ known(id ~ '.power', a.power, ['entity', 'above', 'on_above', 'start_after', 'start_energy', 'end_after']) ]]
 [%- if a.power.entity is not defined %][[ fail('appliances: ' ~ id ~ '.power needs entity') ]][% endif -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
 [%- set power = {'entity': a.power.entity, 'above': a.power.above | default(limit(a) | float), 'start_after': a.power.start_after | default(BEGINS.get(a.kind, 0.1)), 'end_after': a.power.end_after | default(QUIET.get(a.kind, 15))} -%]
 [%- for k in ['above', 'start_after', 'end_after'] %][[ number(id ~ '.power.' ~ k, power[k]) ]][% endfor -%]
+[#- Who sets the wait sets the start: the energy of the kind counts only with the kind's own wait. -#]
+[%- if a.power.start_energy is defined -%]
+[[ number(id ~ '.power.start_energy', a.power.start_energy) ]]
+[%- set power = dict(power, start_energy=a.power.start_energy) -%]
+[%- elif a.kind in ENERGY and a.power.start_after is not defined -%]
+[%- set power = dict(power, start_energy=ENERGY[a.kind]) -%]
+[%- endif -%]
 [%- if a.power.on_above is defined -%]
 [[ number(id ~ '.power.on_above', a.power.on_above) ]]
 [%- if a.power.on_above >= power.above %][[ fail('appliances: ' ~ id ~ '.power.on_above must be less than above') ]][% endif -%]
@@ -279,6 +287,25 @@ template:
           {{ states('[[ a.power.entity ]]') | float(0) * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) > [[ a.power.above ]] }}
         for:
           seconds: [[ over ]]
+[%- if a.power.start_energy is defined %]
+      # A steady draw sends no new reading: what it has brought is counted in between too.
+[%- for seconds in [5, 10, 15, 20] if seconds < over %]
+      - trigger: template
+        value_template: >-
+          {{ states('[[ a.power.entity ]]') | float(0) * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) > [[ a.power.above ]] }}
+        for:
+          seconds: [[ seconds ]]
+[%- endfor %]
+[%- if a.power.end_after < 1 %]
+[%- set rested = (a.power.end_after * 60) | round(0, 'ceil') | int + 1 %]
+      # So short a wait for the end is not left to the next minute either.
+      - trigger: template
+        value_template: >-
+          {{ is_number(states('[[ a.power.entity ]]')) and states('[[ a.power.entity ]]') | float * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) <= [[ a.power.above ]] }}
+        for:
+          seconds: [[ rested ]]
+[%- endif %]
+[%- endif %]
 [%- endif %]
     variables:
       machine: >-

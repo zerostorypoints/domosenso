@@ -1517,8 +1517,8 @@ def test_a_hob_that_is_off_is_never_done(tmp_path):
 
 
 def test_a_coffee_machine_that_keeps_warm_is_on_and_does_not_run(tmp_path):
-    # Heats up for two minutes, keeps itself warm by a pulse of 15 or 30 seconds a minute, brews for a minute, and is switched off.
-    pulses = [p for m in (*range(5, 20), *range(23, 30)) for p in ((m, 500), (m + (.25 if m % 2 else .5), 15))]
+    # Heats up for two minutes, keeps itself warm by a pulse of 15 or 21 seconds a minute, brews for a minute, and is switched off.
+    pulses = [p for m in (*range(5, 20), *range(23, 30)) for p in ((m, 500), (m + (.25 if m % 2 else .35), 15))]
     seen = play(tmp_path, by_power("coffee_machine", above=30), watts((0, 0), (1, 15), (2, 1700), (4, 15), *pulses, (20.5, 900), (21.5, 15), (31, 0)), until=3600)
     assert states_of(seen) == ["off", "ready", "running", "ready", "running", "ready", "off"]
     assert [a["powered"] for _, state, a in seen if state == "ready"] and all(a["powered"] for _, state, a in seen if state == "ready")
@@ -1526,11 +1526,59 @@ def test_a_coffee_machine_that_keeps_warm_is_on_and_does_not_run(tmp_path):
 
 
 def test_an_oven_turned_on_for_a_moment_has_not_baked(tmp_path):
-    seen = play(tmp_path, by_power("oven", above=100), watts((0, 1), (5, 1170), (5.85, 1)), until=3600)
-    assert "running" not in states_of(seen) and states_of(seen)[-1] == "off"
+    # It works within seconds, and stops saying so a minute after; nothing is done.
+    heat = [(0, "power", 1), (300, "power", 1170), (310, "power", 1160), (351, "power", 1)]
+    seen = play(tmp_path, by_power("oven", above=100), heat, until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "off"]
+    assert when(seen, "running") == at(310) and seen[-1][0] <= at(8 * 60)
+    assert seen[-1][2]["last_run"] is None and seen[-1][2]["finished"] is None
     # At its temperature it draws nothing for minutes: one use.
     seen = play(tmp_path, by_power("oven", above=100), watts((0, 1), (5, 2400), (15, 30), (21, 2400), (23, 30), (30, 2400), (31, 1)), until=3600)
     assert states_of(seen) == ["off", "ready", "running", "done", "off"]
+    assert seen[-1][2]["last_run"] == {"since": m(5), "finished": m(31)}
+
+
+def test_a_pause_as_long_as_the_work_before_it_ends_a_short_use(tmp_path):
+    seen = play(tmp_path, by_power("oven", above=100), watts((0, 1), (5, 2400), (9, 1), (12, 2400), (13, 1)), until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "done", "off"]  # a pause of 3 minutes after 4 of work goes on
+    assert when(seen, "done") == at(21 * 60)  # 8 minutes from the first heating to the last
+
+
+@pytest.mark.parametrize("watt, seconds", [(2000, 10), (1000, 15), (500, 26)])
+def test_the_larger_the_jump_the_sooner_it_is_work(tmp_path, watt, seconds):
+    # The template triggers look again after 5, 10, 15, 20 and 27 seconds: a steady draw sends no reading.
+    looks = [(60 + s, "look", None) for s in (5, 10, 15, 20, 27)]
+    seen = play(tmp_path, by_power("coffee_machine", above=30), [(0, "power", 15), (60, "power", watt), *looks], until=0)
+    assert when(seen, "running") == at(60 + (27 if seconds == 26 else seconds))
+    assert seen[-1][2]["since"] == iso(60) and seen[-1][2]["memory"]["spell"] is None
+
+
+def test_what_a_spell_brought_is_added_over_its_readings_and_forgotten_with_it(tmp_path):
+    machine = by_power("coffee_machine", above=30)
+    # 338 W for 5 s, then 1934 W: 3.5 Wh after 10.6 s, though no single reading says so.
+    seen = play(tmp_path, machine, [(0, "power", 15), (60, "power", 338), (65, "power", 1934), (70, "look", None), (75, "look", None)])
+    assert when(seen, "running") == at(75)
+    # Two pulses of 2.8 Wh with a rest between them are two pulses.
+    seen = play(tmp_path, machine, [(0, "power", 15), (60, "power", 1000), (70, "power", 15), (75, "power", 1000), (85, "power", 15)], until=300)
+    assert "running" not in states_of(seen)
+
+
+def test_the_energy_of_the_start_can_be_set(tmp_path):
+    assert machines(by_power("coffee_machine"))[0]["power"]["start_energy"] == 3.5
+    assert machines(by_power("oven"))[0]["power"]["start_energy"] == 3
+    assert "start_energy" not in machines(by_power("hob"))[0]["power"]
+    assert "start_energy" not in machines(by_power("oven", start_after=1))[0]["power"]
+    assert machines(by_power("hob", start_energy=1))[0]["power"]["start_energy"] == 1
+    with pytest.raises(RenderError, match="start_energy must be a number"):
+        machines(by_power("oven", start_energy="3"))
+
+
+def test_a_coffee_machine_is_looked_at_in_between_and_at_its_end(tmp_path):
+    triggers = [t for t in block_of(render(tmp_path, [by_power("coffee_machine", above=30)]), "sensor.appliances_coffee_machine")[0]["triggers"] if t["trigger"] == "template"]
+    assert [t["for"]["seconds"] for t in triggers] == [27, 5, 10, 15, 20, 31]
+    for value, high, low in ((900, True, False), (15, False, True), ("unavailable", False, False)):
+        world = {"sensor.p": (str(value), {"unit_of_measurement": "W"})}
+        assert [evaluate(t["value_template"], world, now=at(0)) == "True" for t in triggers] == [high] * 5 + [low], value
 
 
 def test_a_cooker_that_is_only_switched_on_says_so(tmp_path):
