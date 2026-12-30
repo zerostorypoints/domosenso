@@ -111,7 +111,8 @@ def test_catalog_paths_require_checks(repo, capsys):
     key = session(work)
     context(capsys, work, "--session", key, "--no-skill", "--reason", "notes only")
     for path in ("devices/a.yaml", "kinds/a.yaml", "categories/a.yaml", "website/src/a.tsx",
-                 "quantities/a.yaml", "packages/a.js", "scenes/a.yaml", "examples/a.yaml"):
+                 "quantities/a.yaml", "packages/a.js", "scenes/a.yaml", "examples/a.yaml",
+                 "branding/generate.py", ".codex/hooks.json", ".claude/settings.json"):
         assert "Missing skills: check" in edit(work, path)
         context(capsys, work, "--path", path, "--no-skill", "--reason", "notes only", fail=True)
 
@@ -124,7 +125,11 @@ def test_component_requires_spec_and_skill(repo, capsys):
     key = session(work)
     args = ["--session", key, "--path", path]
     context(capsys, work, "--session", key, "--no-skill", "--reason", "notes")
-    assert "new-component" in edit(work, path)
+    for candidate in (path, "COMPONENTS/garden-valve/component.yaml"):
+        assert "new-component" in edit(work, candidate)
+        context(capsys, work, "--path", candidate, "--no-skill", "--reason", "notes", fail=True)
+    assert edit(work, ".GIT/config")
+    assert edit(work, ".DOMOSENSO/agent-context/receipt.json")
     assert "--spec" in context(capsys, work, *args, fail=True)["reason"]
     spec = ".ai/specs/SPEC-999-valve.md"
     file = work / spec

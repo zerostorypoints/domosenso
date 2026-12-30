@@ -210,15 +210,20 @@ def edit_scope(root, cwd, paths):
     folders, targets = {root}, set()
     for name in paths:
         path = (cwd / name).resolve()
-        if root not in path.parents or path.name == '.git' or (path / '.git').exists():
+        if root not in path.parents or (path / '.git').exists():
             raise WorkspaceError('File edit escapes this session worktree. Open the destination worktree.')
-        if path.is_relative_to(root / '.domosenso/agent-context'):
+        # Match reserved and catalog paths even on case-insensitive worktrees.
+        # Keep the actual spelling for reading files and nested rules.
+        target = Path(str(path.relative_to(root)).casefold())
+        if '.git' in target.parts:
+            raise WorkspaceError('Open the destination repository in its own worktree.')
+        if target.is_relative_to('.domosenso/agent-context'):
             raise WorkspaceError('Use domosenso context to prepare this task.')
-        targets.add(path.relative_to(root))
+        targets.add(target)
         for folder in path.parents:
             if folder == root:
                 break
-            if folder.name == '.git' or (folder / '.git').exists():
+            if (folder / '.git').exists():
                 raise WorkspaceError('Open the destination repository in its own worktree.')
             folders.add(folder)
     return folders, targets
@@ -233,12 +238,13 @@ def required_skills(root, targets):
                 required.add('write-component-spec')
             elif target.parts[0] in (
                     'components', 'tools', 'schemas', 'tests', '.githooks', '.ai', '.github',
+                    '.codex', '.claude', '.agents', 'branding', '.python-version', '.gitignore',
                     'devices', 'kinds', 'categories', 'website', 'quantities', 'packages',
                     'scenes', 'examples', 'pyproject.toml', 'uv.lock', 'package.json', 'package-lock.json'):
                 required.add('check')
             if target.parts[0] == 'components' and len(target.parts) >= 3:
                 component = target.parts[1]
-                if not git(root, 'ls-tree', '--name-only', 'HEAD', '--', f'components/{component}/component.yaml'):
+                if not git(root, 'ls-tree', '--name-only', 'HEAD', '--', f':(literal)components/{component}/component.yaml'):
                     required.add('new-component')
                     new.add(component)
     return required, new
