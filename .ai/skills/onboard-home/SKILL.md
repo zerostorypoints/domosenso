@@ -8,9 +8,10 @@ description: Use when someone wants to set up or resume a home, adopt an existin
 Use [Home onboarding and management](../../../docs/HOME_ONBOARDING.md) for SPEC-120.
 Build on SPEC-009, SPEC-011 and the inspection guide. The agent runs operator commands.
 
-After creating a private worktree with `init --onboard`, offer local hook setup with
-`domosenso --home <worktree> start --setup-hooks`. Explain the affected files and wait for
-the owner's choice. Trust belongs to the owner. Open each selected worktree separately for edits.
+After creating a private worktree with `init --onboard`, read it with
+`domosenso --home <worktree> context --task resume-home`. Keep the first visit free of
+hook setup prompts. Only for requested edit protection use `start --setup-hooks`.
+Explain the affected files. Trust belongs to the owner.
 
 ## Rules for the whole session
 
@@ -40,11 +41,11 @@ the owner's choice. Trust belongs to the owner. Open each selected worktree sepa
 Verify the actual checkout, linked worktree, branch and instructions for each repository.
 If launched from a parent workspace, explicitly read the selected worktree's AGENTS.md,
 CLAUDE.md and applicable skills. Check the catalog's workspace guard and skill links.
-Run `domosenso --home <worktree> start --check` from the trusted catalog. Check the current
+Run `domosenso --home <worktree> start --check` from the trusted catalog. If using hooks, check the current
 client's own SessionStart and guard denial separately. Report missing hook records
 independently of CLI results. Keep home and catalog work separate.
 
-If hooks are present but awaiting approval, show the owner the project path and both
+If the owner wants edit protection and hooks await approval, show the project path and both
 commands. Give the [steps for their client](../../../docs/HOME_ONBOARDING.md#review-project-hooks)
 in their language. Leave trust decisions to the owner. After approval, verify the
 resumed session or a new one in an unoccupied worktree. Follow the [verification steps

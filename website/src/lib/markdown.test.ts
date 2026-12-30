@@ -52,5 +52,7 @@ test('get-started markdown covers installation, hook approval and the no-HA rout
  const md=getStartedMarkdown();
  expect(md).toContain(installCommands);
  expect(md).toContain(hookReview);
+ expect(md).toContain('No hook setup is required');
+ expect(md).not.toContain('Start a fresh session to verify both hooks');
  expect(md).toContain(noHomeAssistant[1]);
 });

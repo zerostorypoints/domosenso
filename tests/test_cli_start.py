@@ -40,7 +40,8 @@ def test_clean_catalog(repo, clients, monkeypatch, capsys, agent, tmp_path):
     assert start(monkeypatch, root, 'yes', options=('--agent', agent)) == 0
     work, prompt = clients.read_text().splitlines()
     assert Path(work) == root / '.worktrees' / f'{agent}-home-setup'
-    assert 'onboard-home' in prompt and 'existing' in prompt
+    assert 'onboard-home' in prompt and 'existing' in prompt and 'domosenso context' in prompt
+    assert subprocess.run(['git', 'config', '--local', '--get', 'core.hooksPath'], cwd=root).returncode == 1
     assert git(root, 'status', '--porcelain') == ''
 
 
@@ -66,7 +67,12 @@ def test_returning_home(fresh, clients, monkeypatch, capsys):
     assert Path(work) == fresh and 'docs/HOME.md' in prompt
     assert (fresh / 'AGENTS.md').read_text() == 'SECRET owner instructions'
     assert 'SECRET' not in prompt
-    assert 'additionalContext' in invoke(fresh, data, 'SessionStart')
+    startup = invoke(fresh, data, 'SessionStart')['additionalContext']
+    key = startup.split('context --session ')[1].split()[0]
+    assert invoke(fresh, data, 'PreToolUse')['permissionDecision'] == 'deny'
+    assert main(['--home', str(fresh), 'context', '--task', 'notes', '--no-skill',
+                 '--reason', 'Owner notes', '--session', key]) == 0
+    assert 'SECRET owner instructions' in capsys.readouterr().out
     assert not invoke(fresh, data, 'PreToolUse')
 
 
@@ -122,14 +128,16 @@ def test_primary_home_proposes_new_worktree(fresh, tmp_path, clients, monkeypatc
     git(fresh, 'commit', '-m', 'home')
     primary = tmp_path / 'primary'
     git(primary, 'merge', '--ff-only', 'task/setup')
-    assert start(monkeypatch, primary, 'yes', 'yes', options=('--agent', 'codex')) == 0
+    assert start(monkeypatch, primary, 'yes', options=('--agent', 'codex')) == 0
     work = Path(clients.read_text().splitlines()[0])
     assert work.parent == primary.parent and work != primary
     assert (work / 'domosenso.lock').read_bytes() == (primary / 'domosenso.lock').read_bytes()
     assert git(primary, 'status', '--porcelain') == ''
-    assert (work / '.codex/config.toml').is_file()
+    assert not (work / '.codex/config.toml').exists()
+    assert not (work / '.ai/agent_workspace.py').exists()
+    assert 'domosenso context' in clients.read_text()
     capsys.readouterr()
-    assert not cli(capsys, '--home', work, 'start')['primary_codex_matches']
+    assert not cli(capsys, '--home', work, 'start')['hook_files']['codex']
 
 
 def test_custom_guard_or_disabled_hooks(fresh, clients, monkeypatch, capsys):
@@ -137,6 +145,8 @@ def test_custom_guard_or_disabled_hooks(fresh, clients, monkeypatch, capsys):
     config = fresh / '.codex/config.toml'
     config.parent.mkdir()
     config.write_text('[features]\nhooks = false\n')
+    assert start(monkeypatch, fresh, options=('--agent', 'codex')) == 0
+    assert 'domosenso context' in clients.read_text()
     assert start(monkeypatch, fresh, 'yes', options=('--setup-hooks',)) == 1
     assert config.read_text().endswith('false\n')
     assert not (fresh / '.claude/settings.json').exists()
