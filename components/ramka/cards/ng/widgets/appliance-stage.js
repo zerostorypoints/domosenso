@@ -1,6 +1,6 @@
 // The two forms of a device on the whole home's screen (pages/appliances-home.js). `stageTile`: large, what it is and does at
 // the left, its picture at the right, on which its light falls as far as it draws. `stageRow`: one line of the list of what does not work.
-// Each: {el, words(), write(ctx, m, now, room), put(place, fit, i), destroy()}.
+// Each: {el, words(), write(ctx, m, now, room), put(place, fit, i), destroy()}; a tile also past(days, now), its last 24 hours.
 import { GEOMETRY } from "../art/appliances/geometry.js";
 import { blows, isOpen, sceneOf } from "../design/appliance-motion.js";
 import { esc } from "./base.js";
@@ -32,7 +32,7 @@ button:is(.ast, .asr) { cursor: pointer; }
 .ast { overflow: hidden; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); }
 .ast[data-weight="work"]::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse calc(45% + 55% * var(--draws, 0)) 95% at 80% 50%, color-mix(in srgb, var(--tungsten) calc(7% + 15% * var(--draws, 0)), transparent), transparent); transition: opacity .5s ease; }
 /* The last 24 hours behind the words and the picture, which stay the first thing to read; now is where the picture begins. */
-.ast .day { position: absolute; left: 0; bottom: 0; width: var(--day-w); height: 36%; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / .3), #000 60%); mask-image: linear-gradient(90deg, rgb(0 0 0 / .3), #000 60%); }
+.ast .day { position: absolute; left: 0; bottom: 0; width: var(--day-w); height: 36%; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, color-mix(in srgb, black 30%, transparent), black 60%); mask-image: linear-gradient(90deg, color-mix(in srgb, black 30%, transparent), black 60%); }
 .ast .day path { fill: var(--live); fill-opacity: .13; }
 .ast .day path + path { fill: none; stroke: var(--live); stroke-opacity: .38; stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ast .say > * { flex: none; }
@@ -130,7 +130,12 @@ export function stageTile(m, { far = false, live }) {
     fc.hidden = !facts.length;
     markup(fc, factsHtml(facts));
   }
-  return { el, form: "tile", moves: !!first,
+  function past(days, now) {
+    const drawn = drawDay(days?.[seen.readings?.power], now.getTime());
+    day.toggleAttribute("hidden", !drawn);
+    if (drawn) [drawn.area, drawn.line].forEach((d, i) => day.children[i].setAttribute("d", d));
+  }
+  return { el, form: "tile", moves: !!first, past,
     words: () => ({ name: said.name, large: said.large, state, facts: said.facts }),
     left: (at, need) => pictureIn(outline(seen), at, need).left,
     write(ctx, one, now, room, metered, days) {
@@ -140,9 +145,7 @@ export function stageTile(m, { far = false, live }) {
       el.style.setProperty("--draws", Math.min(1, Math.max(0, wattsOf(ctx, one.readings?.power) ?? 0) / BRIGHT).toFixed(2));
       head(el, one, said, room, far);
       text(nm, one.name); large(big, said); show();
-      const drawn = drawDay(days?.[one.readings?.power], now.getTime());
-      day.toggleAttribute("hidden", !drawn);
-      if (drawn) [drawn.area, drawn.line].forEach((d, i) => day.children[i].setAttribute("d", d));
+      past(days, now);
     },
     put(at, fit, i, need) {
       const p = pictureIn(outline(seen), at, need);

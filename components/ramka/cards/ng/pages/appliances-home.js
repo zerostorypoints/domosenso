@@ -139,12 +139,12 @@ export function mountHome(host, ctx, { far = false, of: spacesOf = (c) => spaces
     was = { key, size: `${size.w}x${size.h}`, at: next };
     if (focused && forms.has(focused) && focus !== inner.getRootNode().activeElement) forms.get(focused).el.focus({ preventScroll: true });
   }
-  // The last 24 hours of every meter, drawn when they arrive.
+  // The last 24 hours of every meter, drawn when they arrive, and nothing else with them.
   function past() {
     const ask = readDays(ctx.hass, all.flatMap((s) => s.machines.map((m) => m.readings?.power)));
     if (ask === asked) return;
     asked = ask;
-    ask.then((got) => { if (asked === ask) { days = got; draw(); } });
+    ask.then((got) => { if (asked !== ask) return; days = got; for (const f of forms.values()) f.past?.(days, new Date()); });
   }
   // Tiles of one size have words of one size.
   function put(ranked, at, n) {
