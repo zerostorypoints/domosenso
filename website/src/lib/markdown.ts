@@ -4,7 +4,7 @@ import type {HowTo} from './howto';
 import {componentName,evidenceLabel,requirementLabels,type Component} from './catalog';
 import {devices,type Article} from './content';
 import {docs} from './docs';
-import {installCommands,starterPrompt,noHomeAssistant} from './install';
+import {installCommands,hookReview,starterPrompt,noHomeAssistant} from './install';
 import {origin} from './seo';
 import {dimensionsMarkdown,dimensionsOf} from './dimensions';
 import {makerworldModel} from './makerworld';
@@ -76,7 +76,7 @@ export function getStartedMarkdown():string{
  return markdownPage('/get-started/','Get started',[
   'Give your coding agent a framework to work with. It helps you choose components, prepare configuration and inspect a deployment plan for your Home Assistant setup.',
   '## Before you start\n\n'+list(['Local tools: Git, Python 3, uv and Claude Code or Codex','Start offline or use your existing home project. GitHub hosting is optional.']),
-  `## Open the framework with your agent\n\n${fence(installCommands,'bash')}\n\nChoose Codex or Claude Code and review the project hooks. The agent starts with the onboarding skill. You can begin with this prompt:\n\n> ${starterPrompt}`,
+  `## Open the framework with your agent\n\n${fence(installCommands,'bash')}\n\n${hookReview}\n\nStart a fresh session to verify both hooks. The agent uses the onboarding skill. You can begin with this prompt:\n\n> ${starterPrompt}`,
   `## No Home Assistant yet?\n\n${noHomeAssistant.join('\n\n')}`,
   `Full guide: ${origin}/docs/getting-started/index.md`,
  ]);

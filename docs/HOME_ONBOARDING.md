@@ -30,9 +30,39 @@ a sibling task worktree. Check that the selected branch and local catalog are co
 A returning home keeps its declaration, lock, notes and customizations. For a project
 without agent instructions, read its README and contribution guide.
 
-`--check` and `--json` only inspect. Hook files, an observed startup and a tested denial
-are separate facts. The CLI reports the last two as unverified. For optional local setup
-and the client test see [project hooks](AGENT_WORKFLOW.md#local-project-hooks).
+## Review project hooks
+
+A hook runs a local command when your coding assistant starts or tries to use a tool.
+`SessionStart` tells the assistant which project and rules apply. `PreToolUse` checks
+supported edits before they happen. **Codex asks separately for project trust and hook
+approval.** An enabled hook can still be waiting for approval.
+
+1. Open the directory you want to use. Check the source and command for both hooks.
+   The catalog uses `tools/agent_workspace.py`. A home or parent with
+   [optional hook setup](AGENT_WORKFLOW.md#local-project-hooks) uses
+   `.ai/agent_workspace.py`. In a parent, both commands end in `parent`.
+   Hooks can run outside the sandbox. If you see another path or an unexpected command,
+   leave it unapproved and ask the assistant to check the source.
+2. Follow the steps for your client. Approve only the commands you reviewed.
+
+   | Client | Where to review |
+   | --- | --- |
+   | Codex for Mac | Open **Settings → Hooks → From Projects**. Find your project and choose **Trust** for `SessionStart` and `PreToolUse`. If **Review hooks** appears near the message box, select those two entries and choose **Allow selected** instead. |
+   | Codex CLI | Open `/hooks` or choose **Review hooks** on startup. Inspect the two project entries and confirm the ones you trust. |
+   | Claude Code | Review the project trust prompt when you open the folder. Use `/hooks` to check both events and their commands in `.claude/settings.json`. |
+
+3. Resume your session or close it before starting a new one in the same worktree.
+   Sessions in other worktrees can stay open. Ask the assistant to report the startup
+   guidance it received and [test the guard](AGENT_WORKFLOW.md#activate-and-verify-on-each-machine).
+   In Codex, look for both **enabled** and **trusted**. If the entries are missing, use
+   **Reload hooks** in Settings and check the selected folder. A linked worktree may also
+   need the definitions in its primary checkout.
+
+In a parent folder the startup message describes discovery and planning. An intercepted
+edit should be refused and point you to the selected project's worktree. Open that
+worktree separately and check its own session before editing. Repeat the review if a
+command changes. `start --check` and `start --json` inspect files only. They report
+session and guard activation as unverified even after a successful client test.
 
 ## Choose a path
 
