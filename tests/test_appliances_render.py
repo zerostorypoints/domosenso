@@ -232,6 +232,10 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", a
         platform = {None: "time_pattern", "boot": "homeassistant"}.get(role, "state")
         if role in ROLES:
             world[ROLES[role]] = (word, {})
+        if role == "signal":
+            before = world.get("binary_sensor.brews")
+            changed = before[2] if before and before[0] == word else now
+            world["binary_sensor.brews"] = (word, {}, changed, now)
         if role == "power":
             world["sensor.p"] = (str(word), {"unit_of_measurement": unit})
         if role == "error":  # a print error: Bambu Lab's code for a cancelled task, or another
@@ -1487,7 +1491,7 @@ def by_power(kind, **power):
     return {"id": kind, "kind": kind, "power": {"entity": "sensor.p", "above": 10, **power}}
 
 
-@pytest.mark.parametrize("kind, quiet", [("cooker", 15), ("oven", 15), ("hob", 2), ("kettle", 0.5), ("coffee_machine", 5)])
+@pytest.mark.parametrize("kind, quiet", [("cooker", 5), ("oven", 10), ("hob", 2), ("kettle", 0.5), ("coffee_machine", 0.5)])
 def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
     (plain,) = machines(by_power(kind))
     assert plain["power"]["end_after"] == quiet
@@ -1500,8 +1504,8 @@ def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
 @pytest.mark.parametrize("kind, news", [("oven", 30), ("kettle", 10)])
 def test_what_cooks_is_done_only_for_a_while(tmp_path, kind, news):
     seen = play(tmp_path, by_power(kind), watts((0, 0), (5, 2000), (15, 0)), until=2 * 3600)
-    assert states_of(seen) == ["ready", "running", "done", "ready"]
-    waits = {"oven": 15, "kettle": 0.5}[kind]
+    assert states_of(seen) == {"oven": ["off", "ready", "running", "done", "off"], "kettle": ["ready", "running", "done", "ready"]}[kind]
+    waits = {"oven": 10, "kettle": 0.5}[kind]
     done = when(seen, "done")
     assert at((15 + waits) * 60) <= done <= at((16 + waits) * 60)
     assert seen[-1][0] - done >= timedelta(minutes=news - 1)
@@ -1512,15 +1516,125 @@ def test_what_cooks_is_done_only_for_a_while(tmp_path, kind, news):
 def test_a_hob_that_is_off_is_never_done(tmp_path):
     # A low step switches the zone on and off within the two minutes: still one use.
     seen = play(tmp_path, by_power("hob"), watts((0, 0), (5, 1500), (10, 0), (11, 1500), (15, 0)), until=3600)
-    assert states_of(seen) == ["ready", "running", "ready"]
-    assert seen[-1][0] == at(17 * 60)
+    assert states_of(seen) == ["off", "ready", "running", "ready", "off"]
+    assert when(seen, "running") <= at(6 * 60) and at(17 * 60) <= seen[-1][0] <= at(18 * 60)
 
 
-def test_a_coffee_machine_that_keeps_warm_is_one_use_and_never_done(tmp_path):
-    # Warm for half an hour: a short pulse of its heater every three minutes; then off.
-    pulses = [p for m in range(10, 40, 3) for p in ((m, 900), (m + 0.5, 4))]
-    seen = play(tmp_path, by_power("coffee_machine"), watts((0, 0), (5, 1700), (9, 4), *pulses), until=3600)
+def test_a_coffee_machine_that_keeps_warm_is_on_and_does_not_run(tmp_path):
+    # Heats up for two minutes, keeps itself warm by a pulse of 15 or 21 seconds a minute, brews for a minute, and is switched off.
+    pulses = [p for m in (*range(5, 20), *range(23, 30)) for p in ((m, 500), (m + (.25 if m % 2 else .35), 15))]
+    seen = play(tmp_path, by_power("coffee_machine", above=30), watts((0, 0), (1, 15), (2, 1700), (4, 15), *pulses, (20.5, 900), (21.5, 15), (31, 0)), until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "ready", "running", "ready", "off"]
+    assert [a["powered"] for _, state, a in seen if state == "ready"] and all(a["powered"] for _, state, a in seen if state == "ready")
+    assert [a["last_run"]["since"] for _, _, a in seen if a["last_run"]][-1] == iso(20.5 * 60)
+
+
+def test_an_oven_turned_on_for_a_moment_has_not_baked(tmp_path):
+    # It works within seconds, and stops saying so a minute after; nothing is done.
+    heat = [(0, "power", 1), (300, "power", 1170), (310, "power", 1160), (351, "power", 1)]
+    seen = play(tmp_path, by_power("oven", above=100), heat, until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "off"]
+    assert when(seen, "running") == at(310) and seen[-1][0] <= at(8 * 60)
+    assert seen[-1][2]["last_run"] is None and seen[-1][2]["finished"] is None
+    # At its temperature it draws nothing for minutes: one use.
+    seen = play(tmp_path, by_power("oven", above=100), watts((0, 1), (5, 2400), (15, 30), (21, 2400), (23, 30), (30, 2400), (31, 1)), until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "done", "off"]
+    assert seen[-1][2]["last_run"] == {"since": m(5), "finished": m(31)}
+
+
+def test_a_pause_as_long_as_the_work_before_it_ends_a_short_use(tmp_path):
+    seen = play(tmp_path, by_power("oven", above=100), watts((0, 1), (5, 2400), (9, 1), (12, 2400), (13, 1)), until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "done", "off"]  # a pause of 3 minutes after 4 of work goes on
+    assert when(seen, "done") == at(21 * 60)  # 8 minutes from the first heating to the last
+
+
+@pytest.mark.parametrize("watt, seconds", [(2000, 10), (1000, 15), (500, 26)])
+def test_the_larger_the_jump_the_sooner_it_is_work(tmp_path, watt, seconds):
+    # The template triggers look again after 5, 10, 15, 20 and 27 seconds: a steady draw sends no reading.
+    looks = [(60 + s, "look", None) for s in (5, 10, 15, 20, 27)]
+    seen = play(tmp_path, by_power("coffee_machine", above=30), [(0, "power", 15), (60, "power", watt), *looks], until=0)
+    assert when(seen, "running") == at(60 + (27 if seconds == 26 else seconds))
+    assert seen[-1][2]["since"] == iso(60) and seen[-1][2]["memory"]["spell"] is None
+
+
+def test_what_a_spell_brought_is_added_over_its_readings_and_forgotten_with_it(tmp_path):
+    machine = by_power("coffee_machine", above=30)
+    # 338 W for 5 s, then 1934 W: 3.5 Wh after 10.6 s, though no single reading says so.
+    seen = play(tmp_path, machine, [(0, "power", 15), (60, "power", 338), (65, "power", 1934), (70, "look", None), (75, "look", None)])
+    assert when(seen, "running") == at(75)
+    # Two pulses of 2.8 Wh with a rest between them are two pulses.
+    seen = play(tmp_path, machine, [(0, "power", 15), (60, "power", 1000), (70, "power", 15), (75, "power", 1000), (85, "power", 15)], until=300)
+    assert "running" not in states_of(seen)
+
+
+def test_a_signal_at_the_machine_begins_the_run_at_once(tmp_path):
+    machine = by_power("coffee_machine", above=30, signal="binary_sensor.brews")
+    # Before the reading comes, which follows 3 s later; the end is told by the power, half a minute after the last of both.
+    seen = play(tmp_path, machine, [(0, "power", 15), (1, "signal", "off"), (62, "signal", "on"), (65, "power", 500), (100, "power", 15), (102, "signal", "off")], until=300)
     assert states_of(seen) == ["ready", "running", "ready"]
+    assert when(seen, "running") == at(62) and seen[1][2]["since"] == iso(62)
+    # Without a word of it, or while it is away, the power alone decides as before.
+    for word in ("off", "unavailable", "unknown"):
+        looks = [(60 + s, "look", None) for s in (5, 10, 15)]
+        seen = play(tmp_path, machine, [(0, "power", 15), (1, "signal", word), (60, "power", 1000), *looks])
+        assert when(seen, "running") == at(75)
+    # One that never goes off again holds no run open, and begins none anew.
+    seen = play(tmp_path, machine, [(0, "power", 15), (1, "signal", "off"), (60, "signal", "on"), (65, "power", 900), (100, "power", 0)], until=3600)
+    assert states_of(seen) == ["ready", "running", "ready", "off"]
+    assert when(seen, "off") <= at(60 + 4 * 60)
+    # It says nothing about a machine whose meter is away.
+    seen = play(tmp_path, machine, [(0, "signal", "off"), (0, "power", "unavailable"), (10, "signal", "on")])
+    assert "running" not in states_of(seen)
+    assert "binary_sensor.brews" in [e for t in block_of(render(tmp_path, [machine]), "sensor.appliances_coffee_machine")[0]["triggers"] if t["trigger"] == "state" for e in t["entity_id"]]
+    with pytest.raises(RenderError, match="power.signal must be an entity id"):
+        render(tmp_path, [by_power("coffee_machine", signal="pump")])
+
+
+def test_the_energy_of_the_start_can_be_set(tmp_path):
+    assert machines(by_power("coffee_machine"))[0]["power"]["start_energy"] == 3.5
+    assert machines(by_power("oven"))[0]["power"]["start_energy"] == 3
+    assert "start_energy" not in machines(by_power("hob"))[0]["power"]
+    assert "start_energy" not in machines(by_power("oven", start_after=1))[0]["power"]
+    assert machines(by_power("hob", start_energy=1))[0]["power"]["start_energy"] == 1
+    with pytest.raises(RenderError, match="start_energy must be more than 0"):
+        machines(by_power("coffee_machine", start_energy=0))
+    with pytest.raises(RenderError, match="start_energy must be a number"):
+        machines(by_power("oven", start_energy="3"))
+
+
+def test_a_coffee_machine_is_looked_at_in_between_and_at_its_end(tmp_path):
+    triggers = [t for t in block_of(render(tmp_path, [by_power("coffee_machine", above=30)]), "sensor.appliances_coffee_machine")[0]["triggers"] if t["trigger"] == "template"]
+    assert [t["for"]["seconds"] for t in triggers] == [27, 5, 10, 15, 20, 31]
+    for value, high, low in ((900, True, False), (15, False, True), ("unavailable", False, False)):
+        world = {"sensor.p": (str(value), {"unit_of_measurement": "W"})}
+        assert [evaluate(t["value_template"], world, now=at(0)) == "True" for t in triggers] == [high] * 5 + [low], value
+
+
+@pytest.mark.parametrize("own", [{}, {"start_after": 1}, {"start_after": 0}])
+def test_a_short_wait_for_the_end_is_not_left_to_the_minute(tmp_path, own):
+    machine = by_power("coffee_machine", above=30, signal="binary_sensor.brews", **own)
+    last = [t for t in block_of(render(tmp_path, [machine]), "sensor.appliances_coffee_machine")[0]["triggers"] if t["trigger"] == "template"][-1]
+    assert last["for"]["seconds"] == 31
+    for word, rests in (("on", False), ("off", True), ("unavailable", True)):
+        world = {"sensor.p": ("15", {"unit_of_measurement": "W"}), "binary_sensor.brews": (word, {})}
+        assert (evaluate(last["value_template"], world, now=at(0)) == "True") is rests
+
+
+def test_an_own_wait_for_the_end_holds_after_a_short_use_too(tmp_path):
+    # An oven at a low temperature: 90 seconds of heating, pauses of three minutes.
+    pulses = [p for m in (5, 9.5, 14) for p in ((m, 2400), (m + 1.5, 1))]
+    seen = play(tmp_path, by_power("oven", above=100, end_after=15), watts((0, 1), *pulses), until=3600)
+    assert states_of(seen).count("running") == 1 and "done" in states_of(seen)
+
+
+def test_a_cooker_that_is_only_switched_on_says_so(tmp_path):
+    seen = play(tmp_path, by_power("cooker", above=15), watts((0, 0), (5, 9), (20, 0)), until=600)
+    assert [(state, a["powered"]) for _, state, a in seen] == [("off", False), ("ready", True), ("off", False)]
+
+
+def test_a_limit_under_the_starting_value_leaves_it_out(tmp_path):
+    (one,) = machines(by_power("cooker", above=2))
+    assert "on_above" not in one["power"]
 
 
 FRIDGE = {"id": "fridge", "kind": "fridge", "power": {"entity": "sensor.p", "above": 20}}
@@ -1684,12 +1798,13 @@ def test_a_coffee_machine_says_which_type_it_is(tmp_path, known):
         return native(evaluate(pkg["template"][0]["sensor"][0]["attributes"]["type"], {}))
     assert said() is None
     assert said(type="portafilter") == "portafilter"
+    assert said(type="portafilter_grinder") == "portafilter_grinder"
     with pytest.raises(RenderError, match="only a coffee_machine has a type"):
         with_devices(tmp_path, [{"id": "coffee", "kind": "kettle", "type": "automatic"}], [])
 
 
 def test_a_type_that_does_not_exist_is_refused(tmp_path):
-    with pytest.raises(RenderError, match="type must be automatic or portafilter"):
+    with pytest.raises(RenderError, match="type must be automatic or portafilter or portafilter_grinder"):
         render(tmp_path, [{"id": "coffee", "kind": "coffee_machine", "type": "drip", "power": {"entity": "sensor.p"}}])
 
 

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { makeContext } from "../core/context.js";
+import { clearDays } from "../widgets/appliance-day.js";
 import { mountHome } from "./appliances-home.js";
 
 const NOW = new Date(2026, 11, 6, 14, 32), iso = (h, m) => new Date(2026, 11, 6, h, m).toISOString();
@@ -175,4 +176,30 @@ test("a tile with a meter says one hour, the end where it is known, and the cost
   assert.deepEqual(names(), ["ends", "24 h"]);
   v.update(of("running", { since: iso(14, 0) }));
   assert.deepEqual(names(), ["started", "24 h"]);
+});
+
+test("a large tile has the last 24 hours at its foot, one question for all; a line of the list and a device that drew nothing have none", async (t) => {
+  clearDays();
+  const asked = [], states = home({ kettle: 2100, fridge: 90 }), host = document.createElement("div");
+  const day = (watts) => Array.from({ length: 288 }, (_, i) => ({ start: Date.now() - (288 - i) * 300e3, mean: i > 100 && i < 120 ? watts : 0 }));
+  const hass = { language: "en", connection: {}, states, callWS: async (q) => { asked.push(q); return { "sensor.kettle_w": day(2000), "sensor.dish_w": day(0) }; } };
+  document.body.append(host);
+  const view = mountHome(host, Object.assign(makeContext({ hass, config: { prefix: "r", appliances_page: true, screen: {}, helpers: {} }, size: { w: 1280, h: 800 } }), { settings: {}, ui: "dashboard", route: { page: "appliances", sub: null } }));
+  t.after(() => { view.destroy(); host.remove(); });
+  const wave = (id) => host.querySelector(`[data-machine="${id}"] .day`);
+  assert.ok(wave("kettle").hasAttribute("hidden"), "not read yet");
+  await new Promise((done) => setTimeout(done));
+  assert.ok(!wave("kettle").hasAttribute("hidden") && wave("kettle").querySelector("path").getAttribute("d"));
+  assert.ok(wave("dish").hasAttribute("hidden"));
+  assert.equal(wave("oven"), null);
+  assert.equal(asked.length, 1);
+  // A Recorder that does not answer the next time takes no wave away.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 6 * 60e3 });
+  let failed = 0;
+  hass.callWS = async () => { failed++; throw new Error("busy"); };
+  view.update(Object.assign(makeContext({ hass, config: { prefix: "r", appliances_page: true, screen: {}, helpers: {} }, size: { w: 1280, h: 800 } }), { settings: {}, ui: "dashboard", route: { page: "appliances", sub: null } }));
+  for (let i = 0; i < 6; i++) await null;
+  await new Promise((done) => setTimeout(done));
+  assert.equal(failed, 1);
+  assert.ok(!wave("kettle").hasAttribute("hidden"));
 });

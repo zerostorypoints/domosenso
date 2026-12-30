@@ -385,10 +385,11 @@
           "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
         },
         "type": {
-          "description": "Which sort of its kind: a `coffee_machine` is `automatic` (beans to cup) or `portafilter` (an espresso machine). A screen shows the picture of that sort",
+          "description": "Which sort of its kind: a `coffee_machine` is `automatic` (beans to cup), `portafilter` (an espresso machine) or `portafilter_grinder` (one with its grinder beside it, on the same meter). A screen shows the picture of that sort",
           "enum": [
             "automatic",
-            "portafilter"
+            "portafilter",
+            "portafilter_grinder"
           ]
         },
         "name": {

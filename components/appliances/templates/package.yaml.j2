@@ -12,7 +12,15 @@
 [%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher', 'cooker', 'oven', 'hob', 'kettle', 'coffee_machine', 'printer_3d'] -%]
 [#- What cooks is known by its power alone. How long it must be quiet to have ended, in minutes, where the 15 of a wash are too long. -#]
 [%- set COOKS = ['cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
-[%- set QUIET = {'hob': 2, 'kettle': 0.5, 'coffee_machine': 5} -%]
+[%- set QUIET = {'cooker': 5, 'oven': 10, 'hob': 2, 'kettle': 0.5, 'coffee_machine': 0.5} -%]
+[#- When it works, where the 6 seconds of the others say too little: a coffee machine keeps itself warm by pulses, as strong as those it brews with, only shorter. It works once
+    one spell above the limit has brought so much energy, in Wh: at 2000 W after 6 seconds, at 500 W after 25. At the latest after so many minutes: a pump draws little. -#]
+[%- set ENERGY = {'oven': 3, 'coffee_machine': 3.5} -%]
+[%- set BEGINS = {'oven': 0.5, 'coffee_machine': 0.42} -%]
+[#- What is often used for a moment, and pauses for minutes in a long use: its own wait for the end goes by how long it worked, a wait that the home gives does not. -#]
+[%- set BRIEF = ['cooker', 'oven'] -%]
+[#- Above so many watts it is switched on, though it does not work: its display and electronics. A kettle draws nothing while it stands. -#]
+[%- set AWAKE = {'cooker': 2, 'oven': 5, 'hob': 3, 'coffee_machine': 3} -%]
 [#- The limit a device works above, in W, where neither the input nor its least power tells one: a start, to be set by its own curve. -#]
 [%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'coffee_machine': 30, 'fridge': 15, 'floor_heating': 50, 'water_heater': 50, 'battery': 50} -%]
 [#- Always on, without a run: at work now or at rest, by its power. The word for its work. -#]
@@ -77,7 +85,7 @@
 [#- Half of the least it draws at work: well above standby and below every reading of the work itself. -#]
 [%- macro limit(a) -%][[ a.rated.min / 2 if a.rated is defined and a.rated.min is defined else WORKS[a.kind] ]][%- endmacro -%]
 [#- Which sort of its kind a device is, where a screen shows them differently: asked when it is entered. -#]
-[%- set TYPES = {'coffee_machine': ['automatic', 'portafilter']} -%]
+[%- set TYPES = {'coffee_machine': ['automatic', 'portafilter', 'portafilter_grinder']} -%]
 [%- macro sort(a) -%]
 [%- if a.kind | default('') not in TYPES %][[ fail('appliances: ' ~ a.id ~ ': only a ' ~ TYPES | join(', ') ~ ' has a type') ]]
 [%- elif a.type not in TYPES[a.kind] %][[ fail('appliances: ' ~ a.id ~ '.type must be ' ~ TYPES[a.kind] | join(' or ')) ]][% endif -%]
@@ -194,15 +202,30 @@
 [%- set _ = fridges.append(dict(a, order=order, readings=dict(shown, **(a.readings | default({}))))) -%]
 [%- elif a.power is defined -%]
 [%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': power has no ' ~ k) ]][% endfor -%]
-[[ known(id ~ '.power', a.power, ['entity', 'above', 'on_above', 'start_after', 'end_after']) ]]
+[[ known(id ~ '.power', a.power, ['entity', 'above', 'on_above', 'start_after', 'start_energy', 'end_after', 'signal']) ]]
 [%- if a.power.entity is not defined %][[ fail('appliances: ' ~ id ~ '.power needs entity') ]][% endif -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
-[%- set power = {'entity': a.power.entity, 'above': a.power.above | default(limit(a) | float), 'start_after': a.power.start_after | default(0.1), 'end_after': a.power.end_after | default(QUIET.get(a.kind, 15))} -%]
+[%- set power = {'entity': a.power.entity, 'above': a.power.above | default(limit(a) | float), 'start_after': a.power.start_after | default(BEGINS.get(a.kind, 0.1)), 'end_after': a.power.end_after | default(QUIET.get(a.kind, 15))} -%]
+[%- if a.kind in BRIEF and a.power.end_after is not defined %][% set power = dict(power, brief=true) %][% endif -%]
 [%- for k in ['above', 'start_after', 'end_after'] %][[ number(id ~ '.power.' ~ k, power[k]) ]][% endfor -%]
+[#- Who sets the wait sets the start: the energy of the kind counts only with the kind's own wait. -#]
+[%- if a.power.start_energy is defined -%]
+[[ number(id ~ '.power.start_energy', a.power.start_energy) ]]
+[%- if a.power.start_energy == 0 %][[ fail('appliances: ' ~ id ~ '.power.start_energy must be more than 0; leave it out, or give start_after alone, to begin by the time only') ]][% endif -%]
+[%- set power = dict(power, start_energy=a.power.start_energy) -%]
+[%- elif a.kind in ENERGY and a.power.start_after is not defined -%]
+[%- set power = dict(power, start_energy=ENERGY[a.kind]) -%]
+[%- endif -%]
+[%- if a.power.signal is defined -%]
+[[ entity(id ~ '.power.signal', a.power.signal) ]]
+[%- set power = dict(power, signal=a.power.signal) -%]
+[%- endif -%]
 [%- if a.power.on_above is defined -%]
 [[ number(id ~ '.power.on_above', a.power.on_above) ]]
 [%- if a.power.on_above >= power.above %][[ fail('appliances: ' ~ id ~ '.power.on_above must be less than above') ]][% endif -%]
 [%- set power = dict(power, on_above=a.power.on_above) -%]
+[%- elif a.kind in AWAKE and AWAKE[a.kind] < power.above -%]
+[%- set power = dict(power, on_above=AWAKE[a.kind]) -%]
 [%- endif -%]
 [#- What proves the run is also what the machine draws: shown with it unless another meter is named. -#]
 [%- set shown = {'power': a.power.entity} if a.power.entity.startswith('sensor.') else {} -%]
@@ -249,6 +272,7 @@
 template:
 [%- for a in machines %]
 [%- set watched = [a.power.entity if a.power is defined else a.state] -%]
+[%- if a.power is defined and a.power.signal is defined %][% set _ = watched.append(a.power.signal) %][% endif -%]
 [%- for k in ['phase', 'ends', 'starts', 'door'] if a[k] is defined and a[k] not in watched %][% set _ = watched.append(a[k]) %][% endfor -%]
 [%- if a.print is defined and a.print.error is defined %][% set _ = watched.append(a.print.error) %][% endif -%]
 [%- if a.remote is defined and a.remote.entity not in watched %][% set _ = watched.append(a.remote.entity) %][% endif %]
@@ -272,6 +296,25 @@ template:
           {{ states('[[ a.power.entity ]]') | float(0) * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) > [[ a.power.above ]] }}
         for:
           seconds: [[ over ]]
+[%- if a.power.start_energy is defined %]
+      # A steady draw sends no new reading: what it has brought is counted in between too.
+[%- for seconds in [5, 10, 15, 20] if seconds < over %]
+      - trigger: template
+        value_template: >-
+          {{ states('[[ a.power.entity ]]') | float(0) * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) > [[ a.power.above ]] }}
+        for:
+          seconds: [[ seconds ]]
+[%- endfor %]
+[%- endif %]
+[%- endif %]
+[%- if a.power is defined and a.power.end_after < 1 %]
+[%- set rested = (a.power.end_after * 60) | round(0, 'ceil') | int + 1 %]
+      # So short a wait for the end is not left to the next minute either.
+      - trigger: template
+        value_template: >-
+          {{ [% if a.power.signal is defined %]not is_state('[[ a.power.signal ]]', 'on') and [% endif %]is_number(states('[[ a.power.entity ]]')) and states('[[ a.power.entity ]]') | float * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) <= [[ a.power.above ]] }}
+        for:
+          seconds: [[ rested ]]
 [%- endif %]
     variables:
       machine: >-
