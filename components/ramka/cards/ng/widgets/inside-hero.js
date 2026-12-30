@@ -43,7 +43,7 @@ export function mount(host, ctx, opts = {}) {
   body.innerHTML = near
     ? `${header(ctx.t("ng.rail.climate"), "")}
        <div class="fbig" data-v></div>
-       <div class="facts"><span data-hum>${esc(ctx.t("ng.ambient.humidity"))} <b></b></span><span data-today hidden>${esc(ctx.t("ng.ambient.today"))} <b></b></span><span>${esc(ctx.t("ng.ambient.outside"))} <b data-out></b></span></div>
+       <div class="facts"><span data-hum>${esc(ctx.t("ng.ambient.humidity"))} <b></b></span><span data-today hidden>${esc(ctx.t("ng.ambient.today"))} <b></b></span>${opts.weather ? `<span>${esc(ctx.t("ng.ambient.outside"))} <b data-out></b></span>` : ""}</div>
        <svg class="chart" role="img"></svg>`
     : `${header(ctx.t("ng.ambient.inside"), "")}
        <div class="fv"><span class="fhero"><span class="fbig" data-v></span></span>
@@ -62,6 +62,7 @@ export function mount(host, ctx, opts = {}) {
   }
 
   function outside() {
+    if (!q("[data-out]")) return;
     const w = opts.weather ? ctx.state(opts.weather) : null;
     const t = w?.available ? Number(w.attrs.temperature) : NaN;
     q("[data-out]").textContent = Number.isFinite(t) ? `${value(t, 1)}°` : "—";

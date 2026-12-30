@@ -128,6 +128,7 @@ def test_ng_helpers_per_screen(tmp_path):
         assert ent("input_text", f"{s}_page")["max"] == 64
         assert ent("input_text", f"{s}_rotation")["max"] == 255
         assert ent("input_text", f"{s}_hidden")["max"] == 255
+        assert ent("input_text", f"{s}_overview_hidden")["max"] == 255
         assert ent("input_text", f"{s}_devices") is None
         assert ent("input_boolean", f"{s}_rotate") is not None
         assert ent("timer", f"{s}_back") is not None
@@ -147,6 +148,8 @@ def test_ng_helpers_per_screen(tmp_path):
     assert (f"input_select.{p}_ng_wall_approach", "controls") in values and (f"input_select.{p}_ng_ipad_approach", "controls") in values
     # hidden: the inputs' devices left out of this screen's Controls; empty = every device
     assert (f"input_text.{p}_ng_wall_hidden", "") in values and (f"input_text.{p}_ng_ipad_hidden", "") in values
+    # overview_hidden: the parts left out of this screen's overview; empty = every part
+    assert (f"input_text.{p}_ng_wall_overview_hidden", "") in values and (f"input_text.{p}_ng_ipad_overview_hidden", "") in values
     # look: the token set, sharp first on every screen
     assert (f"input_select.{p}_ng_wall_look", "sharp") in values and (f"input_select.{p}_ng_ipad_look", "sharp") in values
 
@@ -533,7 +536,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 # ---- Task 6: the NG and start dashboards, the settings page, the reset script -----------------
 
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
-HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font", "look", "energy_details"}
+HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "overview_hidden", "theme", "font", "look", "energy_details"}
 APP_KEYS = {"type", "prefix", "lang", "screens", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
             "media", "calendar", "reload", "classic_path", "start_path", "devices", "notices", "notice_send", "notices_respond", "notices_strings"}
 

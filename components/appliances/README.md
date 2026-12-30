@@ -53,6 +53,12 @@ A `battery` takes electricity and gives it back. Its `power` has a sign, above z
 What it uses is what it takes: under `devices` of the home inputs its `meter` is `{power: sensor.energy_battery_charge_power, energy: <the counter of what it was charged>}`. No sum of a room or the home
 contains it. `readings.flow` is the power with its sign. `readings: {level: sensor.energy_battery_level}` (%) names how full it is.
 
+A `printer_3d` reports its work itself: it needs `state`, and power does not do. The words are by default those of the Bambu Lab integration (`bambu_lab`, from HACS): `prepare` and `slicing` are `running` with the
+phase `prepare`, `running` has the phase `print`, `pause` is `paused`, `finish` is `done`, `failed` is `error`. For another integration give its words in `states`, there with `prepare` and `gone` (not heard of) too.
+Under `print` name what tells more: `progress` (%), `remaining`, `layer`, `layers`, `stage`, `task`; the sensor passes these entities on and a screen reads them. `error` is the printer's problem sensor: a print somebody
+cancelled ends as `failed` too, and only its code tells the difference; without it a cancelled print shows as a fault. A print that is over is `done` until the `door` is moved, without one, or with one left open, for 2 hours; a failed one is `error` until the `door` is moved or for 12 hours, as the printer itself says `failed` until the next print. `buttons` takes `pause`,
+`resume` and `stop`; a print is never started from here. The entity ids in the examples are Bambu Lab's usual ones; look yours up. This kind was tested on invented data only.
+
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
 
@@ -122,7 +128,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | floor_heating | water_heater | battery | speaker | air_conditioner | tv
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | printer_3d | cooker | oven | hob | kettle | coffee_machine | fridge | floor_heating | water_heater | battery | speaker | air_conditioner | tv
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end
@@ -139,6 +145,18 @@ appliances:
 
 Also for a machine with `state`: `starts` (when a delayed start begins), `delay` (a number that sets it, in s, min or h),
 `states`, `phases` and `refresh`, all below or in `component.yaml`.
+
+A 3D printer:
+
+```yaml
+  - id: printer
+    kind: printer_3d
+    state: sensor.printer_print_status
+    print: {progress: sensor.printer_print_progress, remaining: sensor.printer_remaining_time, layer: sensor.printer_current_layer, layers: sensor.printer_total_layer_count,
+            stage: sensor.printer_current_stage, task: sensor.printer_task_name, error: binary_sensor.printer_print_error}   # each optional
+    door: binary_sensor.printer_door       # optional
+    buttons: {pause: button.printer_pause_printing, resume: button.printer_resume_printing, stop: button.printer_stop_printing}
+```
 
 A TV and an air conditioner need little:
 
@@ -231,7 +249,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `power_typical` | true: `power_min` and `power_max` are usual for such a device, not its own |
 | `power_min`, `power_max`, `power_above` | in W: the least it draws at work, the most, and the limit above which it counts as working; null where not known |
 | `runs` | whether this kind works in runs with an end; false for what is simply on or off |
-| `phase` | `prewash`, `wash`, `rinse`, `spin`, `drain`, `steam`, `dry`, `cool`, `anticrease` or null |
+| `phase` | `prewash`, `wash`, `rinse`, `spin`, `drain`, `steam`, `dry`, `cool`, `anticrease` or null; of a 3D printer `prepare`, `print` or null |
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
 | `last_run` | `{since, finished}` of the last run that ended, also after the machine was emptied or switched off; null before the first. A cancelled run is none |
 | `door` | `open`, `closed` or null |
@@ -240,6 +258,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `powered` | whether it is switched on; null when offline, and for a plug without `on_above`; with it true through a whole run, also in its quiet spells. A machine that is `done` may have switched itself off |
 | `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
 | `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
+| `print` | of a 3D printer only: `entity` (its state) and the entity ids under `print` of the inputs, by role |
 | `area`, `area_name` | where it stands, or null |
 | `behind` | the shared meter of `energy-meter` that measures it with others (SPEC-117), or null |
 | `component` | `appliances`, by which a surface finds the sensors |
@@ -252,7 +271,7 @@ A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player
 
 - `done` follows only a run that was seen; how long it lasts for what cooks stands above. For the others it lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.
-- A fault does not end a run: a wash that goes on after it keeps its start.
+- A fault does not end a run: a wash that goes on after it keeps its start. A 3D printer's does: what it prints next is another print.
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
 - With `power` the sensor says only `ready`, `running`, `done` or `offline`, and with `on_above` also `off`. It runs once the power was above the limit for
   `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power

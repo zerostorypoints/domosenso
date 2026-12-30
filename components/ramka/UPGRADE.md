@@ -2,6 +2,50 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.84.0 (unreleased) · Overview, appliances and Editorial fixes
+
+### The overview has its own list of cards (SPEC-111)
+
+Restart Home Assistant after the deploy: there is a new helper per screen. Ambient's overview no longer follows the list of the screens that turn: Settings has a card *Overview*, where
+each screen chooses what its overview shows.
+
+- Every part is on at first, so cards come back that were gone because their screen was not in the list, and a machine that needs attention shows its shortcut.
+- All seven parts are listed; those the home or the screen has nothing for are greyed out. Near the sofa and in the hand the weather is the outside line of the temperature card and goes with it.
+- The music is new there: a low card with the cover, the title and the artist while the player plays. With *Music in Ambient* on takeover the music screen still covers the overview.
+- On the page Home, a home without a `weather` entity no longer has the empty line "Outside —" on the room's temperature card.
+- *Next event* moved from *Turn through screens* to this card. An event that was hidden stays hidden. The helper `input_select.<prefix>_ng_<s>_event_preview` stays, but only its `hide` is
+  still read, until something is chosen on the new card. An automation that sets it should write `calendar` to `input_text.<prefix>_ng_<s>_overview_hidden` instead.
+- An overview that is not in the list of screens is no longer shown first: Ambient starts with the list's first screen. Tick *Overview* there to keep it.
+
+### What needs somebody comes from Appliances, and a 3D printer is one of them (SPEC-121)
+
+With `appliances_page` the overview's part *Machines that need attention* names a washer, dryer, washer-dryer, dishwasher or 3D printer of the component `appliances` that is done, paused or in
+error; before it knew only the dishwasher and the printer under `status`, and was greyed out elsewhere. "Done" goes when the door was opened, without a known door after two hours. A tap opens the device's window.
+
+- Who does not want it takes the part out under Settings > Overview, for each screen.
+- Dishwasher Duty's question who unloaded stays, in place of the same dishwasher's "done".
+- New: the kind `printer_3d` (`appliances` 0.12.0) with percent, time left and layer, a picture whose print grows with the percent, and a window with the print history. While `appliances` has a printer, the
+  overview leaves `status.printer` out; it named a print that merely runs, this one does not. The Status page is as it was.
+
+### Numbers with names, a window with a picture, whole rooms (SPEC-101, SPEC-105)
+
+On the page Appliances:
+
+- A large tile says under the name what the device does and at the bottom its numbers in a row, each over its name: the hour it ends or, where the end is not known, the hour it began, and the
+  cost of 24 hours. What an hour costs, and the small sun beside it, are in the device's window.
+- A device's window has its picture, as it works, beside its tabs, on a phone above them, and the same numbers with what it draws. A setting that is not known and cannot be chosen is not shown.
+- A room of more than three devices is shown like the whole home: what works in large tiles, every other device in a list with its picture. Its tiles no longer have the power's line
+  since the start; with `energy` the window has today's line. A room of up to three stays as it was.
+
+### Weather's marks in the look Editorial
+
+In Editorial the button *Now* of the hourly weather is filled again while it is on, and the point on the radar's time line has its edge.
+
+### The photo's window over Ambient's overview
+
+The window that opens from the photo on the overview has a background in the look Editorial too, where the page showed through around the photo, and its buttons look
+like Ramka's in every look: *Photos* and *Close*, at the right.
+
 ## 0.80.1 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
 
 Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album

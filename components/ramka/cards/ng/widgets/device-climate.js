@@ -195,7 +195,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     if (unitOn(ctx, m)) chosen = null;
     settle();
     box.dataset.state = m.state;
-    box.toggleAttribute("data-narrow", ctx.size?.w < 760);
+    box.toggleAttribute("data-narrow", ctx.size?.w < 760 || (host.clientWidth > 0 && host.clientWidth < 500));
     drawActs(); drawRows();
     const last = commandOf(ctx, m.entity), busy = last?.status === "sent";
     // The temperature goes on taking taps: they wait for their turn.

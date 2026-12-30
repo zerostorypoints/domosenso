@@ -1,5 +1,5 @@
 // The small cards of Ambient: what is on in the calendar now (or next), and what is playing. Each
-// is one line of grey context and one large line; the playing card leads with the cover. Near
+// is one line of grey context and one large line; the playing card leads with the cover, its context being the artist. Near
 // the sofa (`variant: "near"`) the playing card is the large music card: the cover, title and
 // artist over a blurred copy of the cover, and the track's progress. On the Dashboard's Home
 // (`control: true`) it also has a play/pause button: a deliberate tap there calls one service
@@ -100,6 +100,13 @@ export const event = {
 // A paused player stays on a card for this long after it paused; then the card goes (hideIdle).
 export const PAUSED_VISIBLE_MS = 10 * 60 * 1000;
 
+// Whether a card that hides itself shows the player: it plays, or paused at most PAUSED_VISIBLE_MS ago (no timestamp: until it changes).
+export function playerShows(ctx, player, now = Date.now()) {
+  const s = ctx.state(player);
+  if (!s.available || !["playing", "paused"].includes(s.value) || !s.attrs.media_title) return false;
+  return s.value === "playing" || !s.changed || s.changed.getTime() + PAUSED_VISIBLE_MS > now;
+}
+
 export const playing = {
   mount(host, ctx, opts = {}) {
     const near = opts.variant === "near";
@@ -128,9 +135,8 @@ export const playing = {
       const label = !s.available || !on ? ctx.t("ng.rail.music") : s.value === "playing" ? ctx.t("ng.ambient.playing") : ctx.t("ng.ambient.paused");
       const title = !s.available ? "—" : on ? s.attrs.media_title : ctx.t("ng.ambient.not_playing");
       if (opts.hideIdle) {
-        // Playing, or paused for at most PAUSED_VISIBLE_MS since it paused (no timestamp: until it changes).
+        const hide = !playerShows(ctx, opts.player, now().getTime());
         const left = on && s.value === "paused" && s.changed ? s.changed.getTime() + PAUSED_VISIBLE_MS - now().getTime() : Infinity;
-        const hide = !on || left <= 0;
         clearTimeout(expiry);
         expiry = null;
         if (!hide && Number.isFinite(left)) expiry = setTimeout(() => update(ctx), left + 50);
@@ -156,7 +162,7 @@ export const playing = {
               + `${ctl ? `<button class="hplay" data-do="${ctl}" aria-label="${esc(ctx.t(`ng.controls.${ctl}`))}">${icon(ctl)}</button>` : ""}</div>`}</div>`;
         if (near && cover) body.querySelector(".bgart").style.backgroundImage = `url("${cover.replace(/["\\]/g, "\\$&")}")`;
       }
-      body.querySelector("[data-l]").textContent = near && on ? s.attrs.media_artist ?? "" : label;
+      body.querySelector("[data-l]").textContent = near && on ? s.attrs.media_artist ?? "" : (on && s.attrs.media_artist) || label;
       if (p != null) body.querySelector(".prog i").style.width = `${Math.round(p * 100)}%`;
       clearInterval(timer);
       timer = null;

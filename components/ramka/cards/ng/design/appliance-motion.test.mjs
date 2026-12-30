@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isLit, SCENES, sceneOf, isOpen, moving, frameAt, loaded, blendFrame, newFrame, stillFor, armWidth } from "./appliance-motion.js";
+import { grown, isLit, SCENES, sceneOf, isOpen, moving, frameAt, loaded, blendFrame, newFrame, stillFor, armWidth } from "./appliance-motion.js";
 
 const machine = (over) => ({ kind: "washer", state: "running", phase: null, door: "closed", ...over });
 
@@ -23,6 +23,7 @@ test("every row of the motion table has its scene", () => {
     ["coil", { kind: "floor_heating", state: "warming" }], ["rest", { kind: "floor_heating", state: "at_rest" }], ["off", { kind: "floor_heating", state: "no_data" }], ["offline", { kind: "floor_heating", state: "offline" }],
     ["heat", { kind: "water_heater", state: "warming" }], ["rest", { kind: "water_heater", state: "at_rest" }], ["off", { kind: "water_heater", state: "no_data" }], ["offline", { kind: "water_heater", state: "offline" }],
     ["store", { kind: "battery", state: "charging" }], ["give", { kind: "battery", state: "discharging" }], ["rest", { kind: "battery", state: "at_rest" }], ["off", { kind: "battery", state: "no_data" }], ["offline", { kind: "battery", state: "offline" }],
+    ["plate", { kind: "printer_3d", phase: "prepare" }], ["print", { kind: "printer_3d", phase: "print" }], ["print", { kind: "printer_3d" }], ["done", { kind: "printer_3d", state: "done" }], ["ready", { kind: "printer_3d", state: "ready" }],
     ["run", { kind: "dryer" }], ["anticrease", { kind: "dryer", state: "done", phase: "anticrease" }],
     ["done", { state: "done" }], ["paused", { state: "paused", phase: "spin" }], ["error", { state: "error" }],
     ["open", { state: "off", door: "open" }], ["open", { state: "ready", door: "open" }],
@@ -42,6 +43,24 @@ test("standing scenes do not move", () => {
     assert.equal(moving(s, "full"), false, s);
     assert.deepEqual(frameAt(s, 0, "full"), frameAt(s, 5000, "full"), s);
   }
+});
+
+test("a printer: the bed is as low as the print is tall, by the percent", () => {
+  const of = (state, percent, over) => grown(machine({ kind: "printer_3d", state, since: new Date(), print: { percent }, ...over }));
+  assert.deepEqual([of("running", 0), of("running", 42), of("paused", 60), of("error", 60, { since: null })], [{ bed: 0, print: 0 }, { bed: .42, print: .42 }, { bed: .6, print: .6 }, { bed: .6, print: .6 }]);
+  assert.deepEqual([of("done", null), of("ready", null), of("offline", null), of("error", null, { since: null })], [{ bed: 1, print: 1 }, { bed: 1, print: 0 }, { bed: 1, print: 0 }, { bed: 1, print: 0 }], "between two prints it is empty");
+  assert.deepEqual(of("running", 3, { phase: "prepare" }), { bed: 0, print: 0 });
+  assert.deepEqual([of("running", null), of("running", 250)], [{ bed: .5, print: .5 }, { bed: 1, print: 1 }]);
+  assert.deepEqual(grown(machine({ kind: "printer_3d" })), { bed: .5, print: .5 }, "without a reading at all");
+});
+test("its head goes over the print while it prints, slower when calm, and waits beside it else", () => {
+  const head = (scene, ms, motion = "full") => frameAt(scene, ms, motion).head;
+  for (let ms = 0; ms < 60000; ms += 70) assert.ok(Math.abs(head("print", ms)) <= 1);
+  assert.equal(head("print", 2000, "calm"), head("print", 1000));
+  assert.equal(head("print", 5000, "still"), 0);
+  assert.ok(head("done", 0) > 1.5 && head("plate", 900) === head("ready", 0));
+  assert.deepEqual(["full", "calm", "still"].map((m) => moving("print", m)), [true, true, false]);
+  assert.equal(moving("plate", "full"), false);
 });
 
 test("what works in the kitchen moves by CSS alone: the loop of the machines rests", () => {

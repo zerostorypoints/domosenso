@@ -10,10 +10,11 @@ import { control } from "./device-control.js";
 import { energy } from "./device-energy.js";
 import { media } from "./device-media.js";
 import { measures } from "./device-measures.js";
+import { print } from "./device-print.js";
 import { tv } from "./device-tv.js";
 import { sourceOf } from "./virtual-meter.js";
 
-export const ASPECTS = [control, climate, tv, media, energy, measures];
+export const ASPECTS = [control, print, climate, tv, media, energy, measures];
 
 const BESIDE = ["temperature", "humidity", "water"];
 // What only the inputs can name: Home Assistant has no class for it that says so.

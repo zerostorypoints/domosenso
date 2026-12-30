@@ -12,6 +12,7 @@ import { icon } from "../shell/icons.js";
 import { fontStack, lookOf } from "../design/tokens.js";
 import { hasPage, registerPage } from "../shell/pages.js";
 import { sensorRooms } from "./ambient-cards.js";
+import { overviewParts, PARTS } from "./ambient.js";
 import { dashboardNow, namedStart, readDeviceScreen, readStart, writeDeviceScreen, writeStart } from "../core/device-screen.js";
 
 import { weatherLabel, weatherViews } from "../widgets/weather.js";
@@ -26,7 +27,7 @@ const ENERGY_VIEWS = { energy_installation: "ng.energy.installation", energy_for
 const rotationPages = (ctx, c = ctx.config) => [...ROTATION_PAGES, ...weatherViews(c)].filter((p) =>
   ENERGY_VIEWS[p] ? hasPage(`ambient-${p}`, ctx) : !NEEDS[p] || !!c?.[NEEDS[p]]);
 const rotationLabel = p => ENERGY_VIEWS[p] ?? weatherLabel(p) ?? (p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`);
-export function editRotation(ids, id) {
+export function toggled(ids, id) {
   return [...new Set(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])];
 }
 const ROTATION_S = 20;
@@ -54,6 +55,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .ckl { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
 .ckl button { font: inherit; font-size: var(--t-ctl); color: var(--muted); border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--chip); }
 .ckl button.on { background: var(--chip-chosen-bg); color: var(--chip-chosen-fg); box-shadow: inset 0 0 0 1px var(--chip-chosen-edge); }
+.ckl button:disabled { opacity: .45; cursor: default; }
+.ckl + .sub { margin-top: 12px; font-size: var(--t-sub); color: var(--muted); }
 .ckl button.on::before { content: "\\2713"; }
 .warn { margin-top: 10px; font-size: var(--t-sub); color: var(--alert); }
 .segrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; }
@@ -127,6 +130,13 @@ registerPage("settings", {
         const twin = devices.some((o) => o !== d && (o.label || o.entity) === name);
         return twin && DEVICE_KEY[d.kind] ? t(DEVICE_KEY[d.kind], { name }) : name;
       };
+      // The overview's parts: every one is listed; what this home or this screen has nothing for is greyed out.
+      const overviewChips = () => {
+        const can = overviewParts(ctx), left = eff("overview_hidden") ?? [];
+        return `<div class="ckl">${PARTS.map((p) => { const on = can.includes(p) && !left.includes(p);
+          return `<button data-part="${p}" aria-pressed="${on}" class="${on ? "on" : ""}"${can.includes(p) ? "" : " disabled"}>${esc(t(`ng.settings.overview.${p}`))}</button>`; }).join("")}</div>`
+          + (can.length < PARTS.length ? `<div class="sub" data-part-hint>${esc(t("ng.settings.overview.missing"))}</div>` : "");
+      };
       const hasFrontend = !!ctx.config?.helpers?.frontend && ctx.settings.frontend != null;
       const choice = (key, values, names = {}) => {
         const state = ctx.hass?.states?.[ctx.config?.helpers?.[key]]?.state;
@@ -161,8 +171,10 @@ registerPage("settings", {
           + `<div class="ckl">${rotationPages(ctx).map((p) =>
             `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(rotationLabel(p)))}</button>`).join("")}</div>`
           + (rotationWarning ? `<div class="warn" role="alert">${esc(t("ng.settings.turn.too_long"))}</div>` : "")
-          + choice("photo_mode", ["separate", "interleaved"])
-          + choice("event_preview", ["follow_rotation", "show", "hide"])),
+          + choice("photo_mode", ["separate", "interleaved"])),
+        // What the overview shows; the list of the screens that turn does not matter to it.
+        ...(ctx.hass?.states?.[ctx.config?.helpers?.overview_hidden] ? [card("home", t("ng.settings.overview.title"), t("ng.settings.overview.sub"),
+          overviewChips())] : []),
         ...(captions ? [card("photos", t("ng.settings.turn.captions"), t("ng.settings.turn.caption_hint"), captions)] : []),
         card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
           `<div class="segrow">${seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)}`
@@ -260,11 +272,18 @@ registerPage("settings", {
         draw();
         return;
       }
+      const part = hit("[data-part]");
+      if (part?.disabled) return;
+      if (part) {
+        write("overview_hidden", toggled(eff("overview_hidden"), part.dataset.part));
+        draw();
+        return;
+      }
       const rot = hit("[data-rot]");
       if (rot) {
         const id = rot.dataset.rot;
         const on = eff("rotation") ?? [];
-        const next = editRotation(on, id);
+        const next = toggled(on, id);
         rotationWarning = next.join(",").length > 255;
         if (!rotationWarning) write("rotation", next);
         warn = false;

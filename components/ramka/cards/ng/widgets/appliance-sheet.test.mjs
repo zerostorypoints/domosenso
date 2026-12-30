@@ -454,7 +454,7 @@ test("a select without a value yet is shown empty and can be set", async () => {
   v.tap('[data-option="eco"]'); await settle();
   assert.deepEqual(v.calls, [["select.select_option", { entity_id: "select.w_program", option: "eco" }]]);
   v.put(washer("running"));
-  assert.deepEqual(v.rows()[0], ["Program", "—"], "every setting stays in sight");
+  assert.equal(v.rows().some(([name]) => name === "Program"), false, "one that cannot be chosen and is not known is not there");
 });
 
 test("the delay is sent in the entity's own unit and within its limits", async () => {
@@ -487,11 +487,11 @@ test("readings are listed with Home Assistant's own value and unit; an unavailab
   assert.deepEqual(v.rows().slice(3), [["Pobór mocy", "12 W"], ["Zużycie energii", "0,8 kWh"], ["Wilgotność", "51 %"]]);
 });
 
-test("the time left goes down by itself and no timer outlives the sheet", () => {
-  const v = open(washer("running", { since: iso(-20), ends: iso(24), phase: "rinse" }));
-  assert.equal(plain(v.$(".dv-line").textContent), "Płukanie · 24 min · koniec 14:54 · od 14:10");
-  tick(60000);
-  assert.match(plain(v.$(".dv-line").textContent), /· 23 min ·/);
+test("the end is said while it is ahead, once and as an hour; the window counts by itself and no timer outlives the sheet", () => {
+  const v = open(washer("running", { since: iso(-20), ends: iso(1), phase: "rinse" }));
+  assert.equal(plain(v.$(".dv-facts").textContent), "14:31koniec2042 Wpobór");
+  tick(75000);
+  assert.equal(plain(v.$(".dv-facts").textContent), "14:10początek2042 Wpobór");
 });
 
 test("the keyboard does it all; Escape closes and the focus returns to the card", async () => {
@@ -576,39 +576,11 @@ test("an id of digits opens the sheet of its machine", () => {
   assert.deepEqual([v.$(".aps").dataset.state, v.roles()], ["ready", ["start"]]);
 });
 
-// ---- The list behind the number, and the way back to a machine that is a tile or a name
+// ---- The way back to a machine that is a tile or a line of the list
 
 const room = (n, state = () => "ready") => Object.assign({}, ...Array.from({ length: n }, (_, i) => washer(state(i), { label: `Nr ${i}`, order: i, controls: {}, readings: {} }, `x${i}`)));
 
-test("the number opens the list of those it counts, each with its state; a row opens the machine's sheet", () => {
-  const v = open(room(16, (i) => (i ? (i === 15 ? "offline" : "off") : "running")), { sheet: null });
-  v.tap("[data-more]");
-  assert.deepEqual([v.$(".sheet").dataset.sheet, v.$(".sheet .sh b").textContent], ["appliances.more", "5 nie pracuje"]);
-  const rows = () => v.$$(".sheet .apm").map((b) => [b.querySelector("b").textContent, b.querySelector("span").textContent]);
-  assert.deepEqual(rows(), [["Nr 11", "Wyłączone"], ["Nr 12", "Wyłączone"], ["Nr 13", "Wyłączone"], ["Nr 14", "Wyłączone"], ["Nr 15", "Brak połączenia"]]);
-  // One that starts stays where it is, under the finger, and says so.
-  v.put(washer("running", { label: "Nr 12", order: 12, controls: {}, readings: {}, ends: iso(24) }, "x12"));
-  assert.deepEqual([rows()[1].map(plain), rows().length], [["Nr 12", "24 min"], 5]);
-  v.tap('.apm[data-row="x13"]');
-  assert.equal(v.$(".sheet").dataset.sheet, "appliances.more", "the second tap of a double one");
-  tick(500); v.tap('.apm[data-row="x13"]');
-  assert.deepEqual([v.$(".sheet").dataset.sheet, v.$(".sheet .sh b").textContent], ["appliance.x13", "Nr 13"]);
-  v.close();
-  assert.ok(v.root.activeElement?.hasAttribute("data-more"), "it is counted: the focus goes to the number");
-  assert.deepEqual(v.calls, []);
-});
-
-test("the list keeps the keyboard; Escape closes it and leads back to the number", () => {
-  const v = open(room(20, (i) => (i ? "ready" : "running")), { sheet: null });
-  v.$("[data-more]").focus(); v.tap("[data-more]");
-  assert.ok(v.root.activeElement.classList.contains("card"));
-  v.root.activeElement.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
-  assert.equal(v.root.activeElement.dataset.row, "x19");
-  v.root.activeElement.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-  assert.deepEqual([v.$(".sheet").classList.contains("on"), v.root.activeElement.hasAttribute("data-more")], [false, true]);
-});
-
-test("closing a sheet leads back to a tile, to a name, and to a machine that has moved meanwhile", () => {
+test("closing a sheet leads back to a tile, to a line of the list, and to a machine that has moved meanwhile", () => {
   for (const [n, id] of [[6, "x3"], [9, "x3"]]) {
     const v = open(room(n), { sheet: null });
     v.tap(`[data-machine="${id}"]`); tick(500);

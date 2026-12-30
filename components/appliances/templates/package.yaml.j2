@@ -9,7 +9,7 @@
 [%- from '_machine.jinja' import machine, ha_string, readings -%]
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
-[%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher', 'cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
+[%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher', 'cooker', 'oven', 'hob', 'kettle', 'coffee_machine', 'printer_3d'] -%]
 [#- What cooks is known by its power alone. How long it must be quiet to have ended, in minutes, where the 15 of a wash are too long. -#]
 [%- set COOKS = ['cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
 [%- set QUIET = {'hob': 2, 'kettle': 0.5, 'coffee_machine': 5} -%]
@@ -28,6 +28,12 @@
 [%- set PHASES = {'prewash': ['prewash'], 'wash': ['wash', 'mainwash'], 'rinse': ['rinse', 'coldrinse', 'hotrinse', 'extrarinse'],
       'spin': ['spin'], 'drain': ['drain'], 'steam': ['steam'], 'dry': ['dry', 'drying', 'ado_drying'], 'cool': ['cool'],
       'anticrease': ['anticrease']} -%]
+[#- The words of a 3D printer, by default those of the integration bambu_lab. `prepare` runs too, in a phase of its own. `init` comes after a restart and before the last
+    job's end, so it is no run; `gone` is a printer that is not heard of, and a print goes on over it. -#]
+[%- set PRINTS = {'running': ['running'], 'prepare': ['prepare', 'slicing'], 'paused': ['pause'], 'ended': ['finish'], 'ready': ['idle', 'init'], 'off': [],
+      'error': ['failed'], 'gone': ['offline']} -%]
+[#- What tells more of a print; the sensor passes the entities on, and reads `error` alone, for a print somebody cancelled. -#]
+[%- set PRINT = ['progress', 'remaining', 'layer', 'layers', 'stage', 'task', 'error'] -%]
 [#- What only a machine that reports its state can have: power tells no phase, end or fault, and a plug is never switched. -#]
 [%- set SMART = ['states', 'phase', 'phases', 'ends', 'starts', 'program', 'temperature', 'spin', 'delay', 'remote', 'buttons', 'refresh'] -%]
 [#- What only a speaker can have: the entities that set its sound. -#]
@@ -134,10 +140,19 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, dict(a.items() | rejectattr(0, 'eq', 'virtual')), ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings', 'rated', 'type', 'behind'] + SMART + SOUND | list) ]]
+[[ known(id, dict(a.items() | rejectattr(0, 'eq', 'virtual')), ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings', 'rated', 'type', 'behind', 'print'] + SMART + SOUND | list) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
 [%- set order = place -%]
+[%- if a.print is defined and a.kind != 'printer_3d' %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no print') ]][% endif -%]
+[%- if a.kind == 'printer_3d' -%]
+[%- for k in ['power', 'phase', 'phases', 'starts', 'program', 'temperature', 'spin', 'delay', 'remote'] if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a printer_3d has no ' ~ k) ]][% endfor -%]
+[%- if a.state is not defined %][[ fail('appliances: ' ~ id ~ ' needs state') ]][% endif -%]
+[%- if a.print is defined -%]
+[[ known(id ~ '.print', a.print, PRINT) ]]
+[%- for k, v in a.print.items() %][[ entity(id ~ '.print.' ~ k, v) ]][% endfor -%]
+[%- endif -%]
+[%- endif -%]
 [%- if a.kind in SIMPLE -%]
 [%- set key, domain = SOURCE[a.kind] -%]
 [%- if a[key] is not defined %][[ fail('appliances: ' ~ id ~ ' needs ' ~ key ~ (', its media_player' if key == 'player' else ', its climate entity')) ]][% endif -%]
@@ -198,12 +213,12 @@
 [%- if a.delay is defined %][[ entity(id ~ '.delay', a.delay, 'number') ]][% endif -%]
 [%- if a.refresh is defined and a.refresh is not boolean %][[ fail('appliances: ' ~ id ~ '.refresh must be true or false') ]][% endif -%]
 [%- if a.buttons is defined -%]
-[[ known(id ~ '.buttons', a.buttons, ['start', 'pause', 'resume', 'stop']) ]]
+[[ known(id ~ '.buttons', a.buttons, ['pause', 'resume', 'stop'] if a.kind == 'printer_3d' else ['start', 'pause', 'resume', 'stop']) ]]
 [%- for k, v in a.buttons.items() %][[ entity(id ~ '.buttons.' ~ k, v, 'button') ]][% endfor -%]
 [%- endif -%]
 [#- The vendor's words, a given list in place of the default one; each word may stand for one thing only. -#]
 [%- set maps = {} -%]
-[%- for key, defaults in [('states', STATES), ('phases', PHASES)] -%]
+[%- for key, defaults in [('states', PRINTS if a.kind == 'printer_3d' else STATES), ('phases', PHASES)] -%]
 [%- set given = a[key] | default({}) -%]
 [[ known(id ~ '.' ~ key, given, defaults | list, true) ]]
 [%- for k, v in given.items() %][[ words(id ~ '.' ~ key ~ '.' ~ k, v) ]][% endfor -%]
@@ -229,12 +244,13 @@
 [%- set _ = machines.append(dict(a, order=order, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-# Washing machines, dryers, dishwashers, what cooks, fridges, floor heatings, water heaters, batteries, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110, SPEC-112): one sensor per device.
+# Washing machines, dryers, dishwashers, 3D printers, what cooks, fridges, floor heatings, water heaters, batteries, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110, SPEC-112, SPEC-121): one sensor per device.
 [%- if machines or players or fridges or silent %]
 template:
 [%- for a in machines %]
 [%- set watched = [a.power.entity if a.power is defined else a.state] -%]
 [%- for k in ['phase', 'ends', 'starts', 'door'] if a[k] is defined and a[k] not in watched %][% set _ = watched.append(a[k]) %][% endfor -%]
+[%- if a.print is defined and a.print.error is defined %][% set _ = watched.append(a.print.error) %][% endif -%]
 [%- if a.remote is defined and a.remote.entity not in watched %][% set _ = watched.append(a.remote.entity) %][% endif %]
   # One calculation per pass; its last result survives a restart. The minute is for what only time brings:
   # offline, done that nobody ended, the waits of a machine known by its power, and for a changed Area.
@@ -285,7 +301,10 @@ template:
           runs: true
 [%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'last_run', 'door', 'door_entity', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
-[%- endfor %][[ powers(a) ]]
+[%- endfor %]
+[%- if a.kind == 'printer_3d' %]
+          print: "{{ [[ dict(entity=a.state, **(a.print | default({}))) ]] }}"
+[%- endif %][[ powers(a) ]]
         state: "{{ machine.state }}"
 [%- endfor %]
 [%- for a in players %]

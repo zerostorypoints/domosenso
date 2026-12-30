@@ -112,7 +112,7 @@ const CSS = `
 .wx-line{font-size:min(1.98cqw,3.7cqh)}
 .wx-line strong{font-weight:600;display:flex;align-items:center;gap:1cqw}
 .wx-line button{font:inherit;font-weight:600;line-height:1.15;padding:.22em .75em;cursor:pointer;border-radius:2em;border:1px solid var(--out);background:var(--chip);color:var(--out)}
-.wx-line button[aria-pressed=true]{background:color-mix(in srgb,var(--out) 16%,var(--card-bg))}
+.wx-line button[aria-pressed=true]{background:color-mix(in srgb,var(--out) 16%,var(--card-tone))}
 .wx-hours .wx-midnight{border-inline-start:2px solid var(--out);padding-inline-start:.35cqw}
 .wx-hours .wx-first{color:var(--out);font-weight:600}
 .wx-hours{grid-template-columns:repeat(12,minmax(0,1fr));gap:.5cqw;padding-top:1cqh}

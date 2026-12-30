@@ -517,6 +517,11 @@ export function visibleStatusTiles(ctx) {
 }
 
 // Subscribe only while the wall surface can actually offer duty information.
+// The machines that may need somebody, a part of Ambient's overview (`status`, SPEC-111): whether the home has one, and
+// whether this screen shows them.
+export const hasMachines = (config) => (config?.status?.items ?? []).some((i) => i?.dishwasher || i?.printer);
+const machinesShown = (ctx) => !ctx.settings?.overview_hidden?.includes("status");
+
 export function watchDuty(refresh) {
   let states = new Set();
   function retain(next) {
@@ -528,7 +533,7 @@ export function watchDuty(refresh) {
   }
   return { destroy: () => retain(new Set()), update(ctx) {
     const next = new Set();
-    const tiles = ctx.settings?.rotation?.includes("status") ? visibleStatusTiles(ctx) : [];
+    const tiles = machinesShown(ctx) ? visibleStatusTiles(ctx) : [];
     for (const tile of tiles) {
       if (tile.kind !== "dish") continue;
       const config = tile.item.dishwasher;
@@ -548,8 +553,16 @@ export function machineReading(ctx, tile) {
   return dishOf(ctx, d, ctx.state(d.cycles).available ? dishState(d, ctx).read : null);
 }
 
+// Whether somebody has already said who unloaded the load that began at `since`.
+export function unloaded(ctx, d, read, since) {
+  const live = raw(ctx, d.claimable), latest = read?.cycles[0], ended = Date.parse(latest?.finished_timestamp);
+  if (live?.state === "on") return !!live.attributes?.current_claimers?.length;
+  return dishOf(ctx, d, read).key === "unloaded" && !(since && ended < since.getTime());
+}
+export const dishUnloaded = (ctx, tile, since) => unloaded(ctx, tile.item.dishwasher, ctx.state(tile.item.dishwasher.cycles).available ? dishState(tile.item.dishwasher, ctx).read : null, since);
+
 export function quickTargets(ctx) {
-  if (!ctx.settings?.rotation?.includes("status")) return [];
+  if (!machinesShown(ctx)) return [];
   const byKind = new Map();
   for (const tile of visibleStatusTiles(ctx)) {
     const { kind, entity } = tile;
@@ -570,7 +583,7 @@ export function quickTargets(ctx) {
 }
 
 export function resolveTarget(ctx, target) {
-  if (!target || !ctx.settings?.rotation?.includes("status")) return null;
+  if (!target || !machinesShown(ctx)) return null;
   const matches = t => t.kind === target.kind && t.entity === target.entity;
   if (target.quick && !quickTargets(ctx).some(matches)) return null;
   return visibleStatusTiles(ctx).find(t => matches(t) && ctx.state(t.entity).available) ?? null;

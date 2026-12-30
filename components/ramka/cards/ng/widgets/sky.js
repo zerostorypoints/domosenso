@@ -96,7 +96,7 @@ ${skyCss(':host([data-sky="&"])')}
   :host([data-far]) .sk-hd [data-icon] { position: static; }
   :host([data-far]) .sk-hd svg.i { width: min(17cqw, 32px); }
   :host([data-far]) .sk-v { margin-top: 3px; font-size: min(var(--v-sky-far), 24cqw, 30cqh); }
-  :host([data-far]) .sk-v + .sk-c { padding-top: 3px; white-space: normal; line-height: 1.12;
+  :host([data-far]) .sk-v + .sk-c { padding: 3px 0 .1em; white-space: normal; line-height: 1.12;
     font-size: clamp(15px, min(9cqw, 11cqh), var(--t-label-far)); }
   :host([data-far]) .sk-t { margin-top: 4px; font-size: min(var(--t-note-far), 10cqh, 9cqw); }
   :host([data-far]) .sk-t svg.i { width: 1.15em; height: 1.15em; }

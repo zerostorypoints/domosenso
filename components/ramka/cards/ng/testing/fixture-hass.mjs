@@ -111,7 +111,7 @@ function helperValues(o) {
     photo_title: "on", photo_date: "on", photo_ink: o.photoScene ? "auto" : "light", photo_vignette: o.photoScene ? "subtle" : "standard",
     photo_exif: o.photoShadow ? "on" : "off", photo_shadow: o.photoShadow || "standard",
     photo_mode: o.ambientC && o.ambientC !== "separate" ? "interleaved" : "separate", event_preview: o.ambientC ? "show" : "follow_rotation",
-    rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", energy_details: o.details ? "on" : "off", appliances_mode: o.aplmode || "list", appliances_motion: o.motion || "full", frontend: "ramka-ng",
+    rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", overview_hidden: o.ovhidden || "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", energy_details: o.details ? "on" : "off", appliances_mode: o.aplmode || "list", appliances_motion: o.motion || "full", frontend: "ramka-ng",
   };
 }
 
@@ -328,6 +328,19 @@ function machinesIn(scene, lang) {
     if (scene === "bathroom") { washer("running", "bathroom", washing); dryer("ready", "bathroom"); }
     if (scene !== "tank") heat("floor_heating", 1400, scene !== "heatsrest");
     if (scene !== "floor") heat("water_heater", 2000, scene !== "heatsrest" && scene !== "bathroom");
+  }
+  // A 3D printer that prepares, prints, waits in a pause and is done; beside a washer; and what the overview names: a wash and a print to take out, a dishwasher with a fault.
+  else if (scene.startsWith("printer") || scene === "attention") {
+    const state = { printer: "running", printerprepare: "running", printerpause: "paused", printerdone: "done", printerhome: "running", printeroff: "ready", attention: "done" }[scene], on = state === "running", preparing = scene === "printerprepare";
+    const ids = { entity: "status", progress: "progress", remaining: "remaining", layer: "layer", layers: "layers", stage: "stage", task: "task" }, print = Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, `sensor.printer_${v}`]));
+    const say = (k, v, more = {}) => { out[print[k]] = st(v, more); };
+    say("entity", on ? "running" : "pause"); say("progress", preparing ? "0" : "62", { unit_of_measurement: "%" }); say("remaining", "1.4", { unit_of_measurement: "h" }); say("layer", preparing ? "0" : "130"); say("layers", "210");
+    say("stage", preparing ? "heatbed_preheating" : "printing"); say("task", ["Vase with ribs, 0.2 mm", "Vase mit Rippen, 0,2 mm", "Wazon z żebrami, 0,2 mm"][L]);
+    for (const r of ["pause", "resume", "stop"]) out[`button.printer_${r}`] = st("unknown");
+    add("printer", "printer_3d", state, scene === "printerhome" ? "bathroom" : "living", { contact: true, powered: null, since: iso(-130), phase: on ? (preparing ? "prepare" : "print") : null, print, ...(on && { ends: iso(84) }), ...(state === "done" && { finished: iso(-12) }),
+      controls: Object.fromEntries(["pause", "resume", "stop"].map((r) => [r, `button.printer_${r}`])) });
+    if (scene === "printerhome") { washer("running", "bathroom", washing); dryer("ready", "bathroom"); }
+    if (scene === "attention") { washer("done", "bathroom", waits); dishwasher("error", "kitchen", { since: iso(-20) }); }
   }
   // A battery that charges, one that gives, and one at rest beside a washer that runs.
   else if (["battery", "batterygives", "batteryhome"].includes(scene)) {

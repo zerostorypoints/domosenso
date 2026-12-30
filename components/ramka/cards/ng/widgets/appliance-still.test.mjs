@@ -143,6 +143,16 @@ test("oven, hob, kettle and coffee machine: what is in them only while they work
   assert.deepEqual(seen("water_heater", "at_rest"), [["water-heater-inside", "water-heater-closed"], [".water", ".standby"]], "it is full, also at rest");
   assert.deepEqual(seen("water_heater", "offline"), [["water-heater-inside", "water-heater-closed"], []]);
 });
+test("a printer: its print as far as it is, and none between two prints", (t) => {
+  const print = (state, percent) => ({ kind: "printer_3d", state, since: new Date(), print: { percent } }), { p, root } = mounted(t, m(print("running", 42)));
+  const cut = () => root.lastElementChild.querySelector('img[src*="printer-print"]')?.style.clipPath ?? null, lift = () => root.lastElementChild.querySelector(".lift").style.transform;
+  const low = lift();
+  assert.match(cut(), /^inset\(58%/);
+  p.update(m(print("running", 43)));
+  assert.match(cut(), /^inset\(57%/); assert.notEqual(lift(), low);
+  p.update(m(print("ready", null)));
+  assert.deepEqual([cut(), lift()], [null, "translateY(0%)"]);
+});
 test("a battery's window is as full as it is, and empty where nobody knows", (t) => {
   const fill = (root) => root.lastElementChild.querySelector(".charge")?.style.height ?? null, { p, root, parts } = mounted(t, m({ kind: "battery", state: "charging", level: 62 }));
   assert.deepEqual([parts(), fill(root)], [["battery-closed"], "62%"]);
@@ -161,8 +171,8 @@ test("its telling part: the opening with its rim, by the geometry and the table 
     const [x, y, w, h] = partOf(kind), geo = GEOMETRY[`${KINDS[kind].picture}-closed`];
     // A unit on the wall is known by itself and the air below it.
     if (geo.wall) { const [bx, by, bw, bh] = geo.box; assert.ok(x < bx && y < by && x + w > bx + bw && y + h > by + bh * 1.5, kind); continue; }
-    // An oven, a hob, a fridge, a battery and a floor heating are known by their whole front.
-    if (["oven", "hob", "fridge", "battery", "floor_heating"].includes(kind)) { const [bx, , bw] = geo.box; assert.ok(x < bx && x + w > bx + bw, kind); continue; }
+    // An oven, a hob, a fridge, a battery, a floor heating and a 3D printer are known by their whole front.
+    if (["oven", "hob", "fridge", "battery", "floor_heating", "printer_3d"].includes(kind)) { const [bx, , bw] = geo.box; assert.ok(x < bx && x + w > bx + bw, kind); continue; }
     // The whole opening is in it, and not the panel with the display above, or below.
     const [gx, gy, gw, gh] = geo.window ?? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * geo.w / geo.h, geo.glass.r * 2, geo.glass.r * 2 * geo.w / geo.h];
     assert.ok(x < gx && y < gy && x + w > gx + gw && y + h > gy + gh && (!geo.display || y > geo.display[1] + geo.display[3] || y + h <= geo.display[1]), kind);

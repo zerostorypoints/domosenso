@@ -92,8 +92,16 @@ test("seeded screen tolerates absent and invalid optional helpers", () => {
   const refs = { ...helpers, photo_mode:"input_select.photos", event_preview:"input_select.events" };
   for (const over of [{}, { "input_select.photos":"bad", "input_select.events":"unknown" }]) {
     const s = createStore({ helpers:refs }).read(mkHass(over));
-    assert.deepEqual([s.photo_mode, s.event_preview, s.missing], ["separate", "follow_rotation", []]);
+    assert.deepEqual([s.photo_mode, s.overview_hidden, s.missing], ["separate", [], []]);
   }
+});
+test("overview_hidden: the parts left out; until it is written, a hidden event stays hidden", () => {
+  const refs = { ...helpers, event_preview: "input_select.events", overview_hidden: "input_text.ov" };
+  const read = (over) => createStore({ helpers: refs }).read(mkHass(over));
+  assert.deepEqual([read({}).overview_hidden, read({}).missing], [[], []]);
+  assert.deepEqual(read({ "input_text.ov": "unknown", "input_select.events": "hide" }).overview_hidden, ["calendar"]);
+  assert.deepEqual(read({ "input_text.ov": "", "input_select.events": "hide" }).overview_hidden, [], "chosen: every part");
+  assert.deepEqual(read({ "input_text.ov": "air, music" }).overview_hidden, ["air", "music"]);
 });
 test("the appliances' settings: seeds without a helper or with a word no option has, none of them missing", () => {
   const refs = { ...helpers, appliances_mode: "input_select.apm", appliances_motion: "input_select.apo" };

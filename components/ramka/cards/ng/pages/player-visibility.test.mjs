@@ -1,4 +1,4 @@
-// Dashboard Home's player card shows only while the player plays, or paused for at
+// The player card of Dashboard Home and of Ambient's overview shows only while the player plays, or paused for at
 // most 10 minutes; otherwise it is absent and its neighbours take the room, in both orientations.
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
@@ -53,19 +53,7 @@ function assertNoEmptySlot(v) {
   }
 }
 
-// The overview layouts have no player card at all; the music takeover and the Music page cover playback.
-for (const [name, layout] of [["far", FAR], ["near", NEAR], ["empty", EMPTY]]) {
-  test(`${name}: the overview shows no player card, whatever the player does`, () => {
-    for (const state of [ps("playing"), ps("paused"), { state: "idle", attributes: {} }]) {
-      const v = build(layout, state);
-      assert.equal(v.player(), null);
-      assertNoEmptySlot(v);
-      document.body.replaceChildren();
-    }
-  });
-}
-
-for (const [name, layout] of [["home", HOME_LAYOUT]]) {
+for (const [name, layout] of [["home", HOME_LAYOUT], ["far", FAR], ["near", NEAR], ["empty", EMPTY]]) {
   test(`${name}: the player card is absent when idle and the grid reflows`, () => {
     for (const idle of ["idle", "off", "standby", "unavailable", "unknown"]) {
       const v = build(layout, { state: idle, attributes: {} });
@@ -79,13 +67,13 @@ for (const [name, layout] of [["home", HOME_LAYOUT]]) {
     const v = build(layout, ps("playing"));
     assert.equal(v.player().hidden, false);
     assertNoEmptySlot(v);
-    assert.match(v.areasCss("landscape"), /playing|minis/);
+    assert.match(v.areasCss("landscape"), /playing|minis|strip/);
     v.set({ state: "idle", attributes: {} });
     assert.equal(v.player().hidden, true);
     assertNoEmptySlot(v);
     v.set(ps("playing"));
     assert.equal(v.player().hidden, false);
-    assert.match(v.areasCss("landscape"), /playing|minis/);
+    assert.match(v.areasCss("landscape"), /playing|minis|strip/);
   });
 
   test(`${name}: paused stays for 10 minutes, then the card goes (fake time)`, () => {

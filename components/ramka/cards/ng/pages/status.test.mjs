@@ -284,7 +284,7 @@ test("failed printer wins without reordering kinds, hidden or denied targets dis
   const {quickTargets, visibleStatusTiles, resolveTarget} = await import("./status.js");
   const hass = hassOf({[DISH.entity]:st("program_ended"), [DISH.claimable]:st("on"), "sensor.second":st("failed")});
   const items = [...BASE.status.items,{entity:"sensor.second",printer:{entity:"sensor.second"}}];
-  const make = (list, hidden=[]) => Object.assign(ctxOf(hass,{config:{status:{items:list}}}),{settings:{rotation:["status"],hidden}});
+  const make = (list, hidden=[]) => Object.assign(ctxOf(hass,{config:{status:{items:list}}}),{settings:{hidden}});
   const targets = quickTargets(make(items));
   assert.deepEqual(targets,[{kind:"dish",entity:DISH.entity},{kind:"printer",entity:"sensor.second"}]);
   assert.equal(resolveTarget(make([...items].reverse()),targets[1]).entity,"sensor.second");
@@ -300,7 +300,7 @@ test("failed printer wins without reordering kinds, hidden or denied targets dis
   }
   hass.states[PRINTER.entity] = st("pause");
   assert.equal(quickTargets(make(items))[0].entity,PRINTER.entity);
-  assert.deepEqual(quickTargets(ctxOf(hass)),[]);
+  assert.deepEqual(quickTargets(Object.assign(make(items),{settings:{overview_hidden:["status"]}})),[]);
 });
 
 test("opening an Ambient duty request waits for an explicit choice and closes on lost access", () => {

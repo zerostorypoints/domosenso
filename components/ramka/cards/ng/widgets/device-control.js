@@ -12,6 +12,7 @@ import { morph } from "./morph.js";
 import { CHEVRON, esc } from "./base.js";
 import { holdButton } from "./hold-button.js";
 import { clock, runs, span } from "./appliance-data.js";
+import { kindOf } from "./appliance-kinds.js";
 import { actionsOf, commandOf, mayControl, readCommand, refusal, send, startsWith, waiting, watchCommands } from "./appliance-command.js";
 
 const TICK_MS = 15000, SAY_MS = 8000;
@@ -136,7 +137,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
       if (holds.some((h) => h.active)) say(`refused.${refusal(ctx, { entity: m.entity, state: shown.split(" ")[0] }) ?? "changed"}`);
       holds.forEach((h) => h.destroy());
       const state = m.state;
-      acts.innerHTML = roles.map((r) => `<button type="button" class="aps-act" data-act="${r}" aria-description="${esc(t("sheet.hold"))}"><span class="disc">${icon(ICON[r])}</span><span>${esc(t(`sheet.act.${r}`))}</span></button>`).join("");
+      acts.innerHTML = roles.map((r) => `<button type="button" class="aps-act" data-act="${r}" aria-description="${esc(t("sheet.hold"))}"><span class="disc">${icon(ICON[r])}</span><span>${esc(t(`sheet.act.${r === "stop" && kindOf(m).lift ? "stop_print" : r}`))}</span></button>`).join("");
       holds = [...acts.children].map((el) => holdButton(el, {
         onBegin: () => { begun = { entity: m.entity, role: el.dataset.act, state, ...(el.dataset.act === "start" && { seen: startsWith(ctx.hass, m) }) }; },
         onHold: () => order(begun), onShort: () => { say("hold"); draw(); } }));
@@ -145,7 +146,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     }
     let help = "";
     if (m.contact === false && m.state !== "done") help = t("sheet.help.offline");
-    else if (["off", "done", "error", "offline"].includes(m.state)) help = t(`sheet.help.${m.state}`);
+    else if (["off", "done", "error", "offline"].includes(m.state)) help = t(`sheet.help.${m.state === "done" && kindOf(m).lift ? "done_print" : m.state}`);
     else if (mayControl(ctx) && m.remote === false && Object.values(m.controls).some((id) => /^(button|select|number)\./.test(id))) help = t(`sheet.remote.${m.kind}`);
     words($(".aps-help"), help);
   }
@@ -165,11 +166,11 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     const unfit = draft && delay && (draft.unit !== delay.unit || draft.value < delay.min || draft.value > delay.max);
     if (unfit || (draft && ["delayed", "running", "paused"].includes(m.state))) { draft = null; delayOpen = false; rest(); }
     drawHold(unfit);
-    // What can be set is in sight also while it says nothing; a sensor that says nothing is not there.
+    // What can be set now is in sight also while it says nothing; what says nothing and cannot be set is not there.
     for (const role of CHOICES) {
       const id = m.controls[role], s = ctx.hass.states[id], pick = may && id?.startsWith("select.") && Array.isArray(s?.attributes?.options);
       const silent = ["unknown", "unavailable"].includes(s?.state);
-      if (!s || (silent && !id.startsWith("select."))) continue;
+      if (!s || (silent && !(pick && s.state === "unknown"))) continue;
       out.push(rowHtml(role, t(`sheet.${role}`), !silent ? word(id) : pick && s.state === "unknown" ? "" : "—", pick && s.state !== "unavailable"
         ? () => `<div class="aps-list" role="group" aria-label="${esc(t(`sheet.${role}`))}">${s.attributes.options.map((o) => `<button type="button" data-option="${esc(o)}" aria-pressed="${o === s.state}">${esc(word(id, o))}</button>`).join("")}</div>` : undefined));
     }
@@ -187,7 +188,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     const delaying = inside && root.activeElement.closest(".aps-delay");
     m = getDevice().machine;
     box.dataset.state = m.state;
-    box.toggleAttribute("data-narrow", ctx.size?.w < 760);
+    box.toggleAttribute("data-narrow", ctx.size?.w < 760 || (host.clientWidth > 0 && host.clientWidth < 500));
     drawActs();
     drawRows();
     const last = commandOf(ctx, m.entity), busy = last?.status === "sent";

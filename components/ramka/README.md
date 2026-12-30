@@ -27,8 +27,8 @@ parent still includes its descendants. With two breaks, five photos give
 two then three, four give two then two, and one to three form a single break.
 The breaks follow Air and Plants when both are interior stops. Otherwise
 they split the information screens into thirds where possible. Normal steps last 20 s. Each plant
-group and each picture keeps its configured time. The next event can follow
-Calendar in the list, always appear on Overview or stay hidden.
+group and each picture keeps its configured time. What Overview shows is chosen on
+its own card in Settings, whatever the list holds.
 
 ## The home's rooms (shared home inputs)
 
@@ -1090,19 +1090,19 @@ Dashboard Home in one step, in both separate and interleaved mode. Tap the overv
 to enlarge that picture. Open Photos from the Dashboard rail for the dedicated slideshow.
 A swipe restarts the rotation's timer.
 
-`status` is no screen of Ambient since 0.64.0; the page Status stays in the Dashboard. A stored list that names it still gives the
-overview its shortcuts to a printer or a dishwasher.
+`status` is no screen of Ambient since 0.64.0; the page Status stays in the Dashboard.
 
 **Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
 Ambient normally gives each screen 20 s. Plants stays for at least 20 s and finishes
 every group. In the optional interleaved mode each photo gets its configured time after loading.
 A stalled load times out after 12 s. The screen list lives in `input_text.<p>_ng_<s>_rotation` (first value
 `overview,climate,air,photos`; `calendar` can be added). Off, Ambient stays on one screen, and the
-swipes still move through the same list. A list without `overview` starts on the overview and leaves
-it after the first 20 s for good. An overview for which the list leaves no card is replaced by the next screen of the list; without one
-it shows all its cards. **The overview's cards follow the list**: the Climate cards (Inside,
-Outside, the rooms strip) show only while `climate` is in it, the CO₂ card only with `air`, and so on;
-an empty list shows every card.
+swipes still move through the same list. A list without `overview` starts with its first screen.
+
+**The overview has its own list** (0.84.0, SPEC-111): *Overview* in Settings chooses its parts for this screen: `photos`, `climate` (the temperature), `weather`, `air`,
+`music`, `calendar` and `status` (the shortcuts to a machine that needs attention: one of `appliances` that has to be emptied and is done, paused or in error, and what only `status` knows). All are listed; those the home has not or the layout cannot show are greyed out.
+Near the sofa the weather is a line of the temperature card and goes with it. `input_text.<p>_ng_<s>_overview_hidden` holds the parts left out; empty shows every part. The music is a low card that shows while the
+player plays and for ten minutes of a pause. An overview with nothing to show gives way to the list's first other screen; as the only screen it shows every part.
 
 **Pause** (0.71.0, SPEC-111 amendment 1): while the screens turn, a button in the header, left of Controls, keeps the one on show, without a
 time limit. What a screen turns by itself goes on: the photos of the show, or in interleaved mode those of the break on screen, over and over.
@@ -1162,6 +1162,7 @@ the same helpers.
 | When someone walks up (approach) | open Controls, open Home, stay in Ambient | Controls |
 | Controls on this screen | the lights, covers and player of the inputs; a device unticked is hidden on this screen | every device |
 | Turn through screens (rotation) | off, or every 20 s through the chosen screens | off; overview, climate, air, photos |
+| Overview | what the overview shows: photo, temperature, weather, air, music, calendar, machines that need attention; greyed out when the home or the screen has nothing for it | every part |
 | Appliances: in Ambient (with `appliances`) | by the list, while active, in front | by the list |
 | Appliances: motion (with `appliances`) | full, calm, none | full |
 | Look: theme | dark, light | dark |
@@ -1691,9 +1692,9 @@ ng:
 **The whole home.** With machines in more than one Area the page opens with all of them on one screen. What works stands in
 front in large tiles, at most five: the one that draws the most first and largest, beside it a fault and a load that is done, then the
 others by what they draw. What does not work is a list below, a line each. Where nothing works all devices are tiles of one
-size, on a phone the list. A large tile has the name with its Area, the watts, the state, when and the costs at the left and its
-picture at the right, in the middle of the height; behind the picture is a light, the stronger the more the device draws. In a low
-tile the words give way from the least: when, the hourly cost, the Area, the cost of the day. Without any meter in the home the
+size, on a phone the list. A large tile has at the left the name with what the device does under it, the watts, and a row of numbers, each
+over its name: the end or the start, the cost of 24 hours. At its right is the picture, in the middle of the height; behind it is a light, the stronger the more the device draws. In a low
+tile the numbers stand beside the watts; where there is no room for all, the last give way. What an hour costs is in the device's window. Without any meter in the home the
 time left or the state is what stands in large.
 
 A device that starts takes its place by what it draws, one that stops leaves, and the others keep their order; it changes when one draws
@@ -1707,20 +1708,10 @@ home" and the rooms, each with what matters most in it, the one on show filled. 
 always in the same place. The head of a room's card leads there too. On a screen up to 700 px high, or where the names need the room, the
 buttons say the name alone, in more than one row if need be. A screen with one Area opens with that Area and has no such row.
 
-**One screen per Area.** All that is on is on that one screen, never behind a swipe. The more machines, the
-smaller they get:
+**One screen per Area.** Every device of the Area is on that one screen, with its picture. Up to three are all large and moving. More
+than three are shown like the whole home: what is on in front, the others in the list; where nothing is on, all are tiles of one size.
 
-| machines in the Area | on the page |
-|---|---|
-| 1 to 3 | all large and moving |
-| 4 to 6 | up to three that are on, large and moving; the others as small still tiles. More than three on: all as tiles |
-| 7 or more | those that are on as tiles, those at rest by name |
-| 4 or more, nothing on | tiles of equal size, up to twelve; the rest by name |
-
-- On is what runs, is paused, waits for its delayed start, reports a fault or can be emptied. Above three machines a
-  fault comes first, then what waits for a person, what runs, and the delayed ones.
-- Every tile has a picture; where the whole machine has no room, its door. Names at rest that find no place become a
-  number, "8 not running", which opens their list. An upright screen may show fewer machines large.
+- On is what runs, is paused, waits for its delayed start, reports a fault or can be emptied.
 - The largest words are the time left when the end is known, else the phase or the state, or "Can be emptied". What a
   machine does not report is left out.
 - A machine that is switched on has light inside and on its display; one that is off is dark. A plug tells the difference
@@ -1731,12 +1722,10 @@ smaller they get:
   since the start with the most and the least it drew, and with `energy` (Wh, kWh or MWh) what the run has used. One
   without a meter shows the course of its program: what it did when, by the phases it tells, and what is left. All of it
   comes from the Recorder's history; a sensor the Recorder leaves out has none. Among
-  three or more a machine with a meter keeps a small line with its most and least, on tiles while they are high enough;
-  the bar of one without shows those parts.
+  three a machine with a meter keeps a small line with its most and least; the bar of one without shows those parts.
 - While a door stands open, all large machines of that room are drawn in the scale that leaves room for it.
-- Ambient follows the same rule with fewer words: up to three that are on stay large however many machines there are,
+- Ambient has a rule of its own with fewer words: up to three that are on stay large however many machines there are,
   more become tiles, and those at rest are named in one line.
-- Twelve per Area is the size it is designed for. More are shown, with smaller words.
 
 **In Ambient**, per screen in Settings (*In Ambient*, `input_select.<p>_ng_<s>_appliances_mode`):
 
@@ -1750,8 +1739,8 @@ Active is as "on" above, but a finished load only for 2 hours. A swipe up or dow
 state changes; a new phase does not bring it back. None of the three switches the rotation on or wakes a dark screen. A
 tap on a device opens its window over the screen, which closes by itself a minute after the last touch; a tap beside the devices opens the page. The screen itself has no control.
 
-**A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name and what it does, and a
-tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
+**A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name, what it does and its numbers with their names,
+its picture as it works at the left, on a phone above, and a tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
 
 | tab | there when | shows |
 |---|---|---|
@@ -1772,7 +1761,7 @@ opened from Appliances: name the counter under `readings` too.
   answer, then says that it has not confirmed.
 - Program, temperature, spin and the delay can be changed while the machine is ready: a tap opens the list, a second
   one chooses. A setting named as a `sensor` can only be read. Program, temperature and
-  spin stay in sight with their values while the machine works; the delay is shown while it is ready.
+  spin stay in sight with their values, where these are known, while the machine works; the delay is shown while it is ready.
 - If the machine does not report its remote control as on, the tab says to switch it on there and offers none of these.
 - What the inputs of `appliances` name is there on every screen with the page, for everyone who can touch it. A screen
   that is only to show gets `appliance_control: false` (default true):
@@ -1792,7 +1781,7 @@ opened from Appliances: name the counter under `readings` too.
 dishwasher stands still) or `still`. A device that asks for reduced motion gets `still`. A screen that draws fewer
 than 20 frames a second for 5 seconds goes from `full` to `calm`, and after 5 more such seconds to `still`. Settings goes
 on showing what was chosen; choosing another value, the tablet's screen going off and on, or a reload gives it back. At
-most three machines move, on the whole home up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open.
+most three machines move, on the whole home and in a room of more than three up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open; the picture in a device's window moves.
 A TV's light, an oven's glow, and the steam and bubbles of a hob, a kettle and a coffee machine are moved by the browser itself and count among neither: on a screen too slow for them choose `calm`, where they stand.
 On a screen with both `tablet: true` and `local: true` only the user named in `kiosk_user` counts as the tablet; phones there
 go on while it sleeps. Without `kiosk_user` nothing tells the tablet from a phone, and its machines move on behind a dark
@@ -1856,6 +1845,10 @@ the floor's temperature and is set from its window, also while its power meter i
 
 A `battery` (0.80.0) does the same: "Charging", "Giving power" or "At rest", with what it takes or, by `readings.flow`, what it gives. Its window and its display say how full it is, by `readings.level`; without that they are empty.
 
+A `printer_3d` (0.84.0, SPEC-121) says "Preparing", "Printing", how long it still takes, how far it is and at which layer; without an end the time follows from `print.remaining`, and with neither the percent stands in its
+place. Its bed sinks and its print grows by the printer's own percent, cut at the nozzle; where nobody tells one, half a print stands for it. The window has a tab *Print* with the job, the stage and the print history
+(as `status.printer`; with `status.energy` also the energy of each print), and pauses, resumes and, from a pause, cancels a print where the inputs name the buttons. Tested with invented data only.
+
 ### What a room draws (0.72.0, SPEC-117)
 
 Beside the name of an open room stands what it draws now, by `sensor.energy_meter_area_<area>_power` of `energy-meter` (0.2.0), and on the whole home `sensor.energy_home_power`; nothing where the
@@ -1864,7 +1857,7 @@ tile can tell. With `energy: true` and `energy_devices: true` a tap opens Energy
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, battery, floor heating and hot water tank as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, battery, floor heating, hot water tank and 3D printer as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

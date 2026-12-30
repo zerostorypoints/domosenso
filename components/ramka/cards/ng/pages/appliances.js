@@ -6,67 +6,36 @@
 // left, what it does, or that it can be emptied. One machine has the room to itself; two stand side by side; three too,
 // with the words under the picture. Upright they stand one above the other. The order is the home's; what works is
 // brighter, what rests steps back. One or two have room for more (`data-roomy`): what it draws and has used, or the settings, each
-// large and with its name, and of one machine with a meter the power since the start (widgets/appliance-run.js). More machines still are one screen (widgets/appliance-layout.js): what is on stays
-// large as long as there is room, else it is a tile; what rests is a tile, a name or part of a number. A swipe leads to the next space.
+// large and with its name, and of one machine with a meter the power since the start (widgets/appliance-run.js). A room of more than
+// three is shown like the whole home (pages/appliances-home.js): what works in front, every other one in a list with its picture. A swipe leads to the next space.
 // The words are widgets/appliance-data.js's; a tap opens the machine's sheet (widgets/appliance-sheet.js).
 import { HOME, mountHome } from "./appliances-home.js";
 import { registerPage } from "../shell/pages.js";
-import { CHEVRON, esc } from "../widgets/base.js";
-import { applianceIds, besideName, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, untold } from "../widgets/appliance-data.js";
+import { esc } from "../widgets/base.js";
+import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, progress, sentence, partName, settingIds, spaces, span } from "../widgets/appliance-data.js";
 import { costIds } from "../widgets/cost.js";
 import { sunIds } from "../widgets/sun-sign.js";
-import { figureOf, isKnown, ownPower, placeIds } from "../widgets/room-power.js";
-import { TOKENS } from "../design/tokens.js";
+import { figureOf, isKnown, placeIds } from "../widgets/room-power.js";
 import { mountMachine } from "../widgets/appliance.js";
-import { wideOf } from "../widgets/appliance-fit.js";
-import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
-import { openResting } from "../widgets/appliance-list-sheet.js";
 import { courseOf, readCourse, readRun, runOf } from "../widgets/appliance-run.js";
 import { CURVE_CSS, CURVE_HTML, clockHtml, html, writeCurve } from "../widgets/appliance-curve.js";
-import { METERED_CSS, meteredTile } from "../widgets/appliance-metered.js";
 import { ROOMS_CSS, mountRooms } from "../widgets/appliance-rooms.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { kindOf } from "../widgets/appliance-kinds.js";
 import { slotOf } from "../widgets/appliance-still.js";
-import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, watts, weightOf, widthOf } from "../widgets/appliance-tile.js";
+import { arrange, text, watts, weightOf, widthOf } from "../widgets/appliance-tile.js";
 
 const TICK_MS = 15000;
-// The page's lists of widgets/appliance-layout.js and the form of a machine in each.
-const FORMS = { large: "large", tiles: "tile", names: "name" };
 // After a lift the click still comes: only then may a machine change its place.
 const SETTLE_MS = 300;
-// Upright: how high a large card is at least, and what header, strip and gaps take; a strip's tile.
-const LARGE_H = 200, HEAD_H = 100, STRIP_H = 92, STRIP_W = 200, GAP = 14;
-// The names at rest take three rows at most, by the width their words will have.
-// What else is in the line of a large card's name: its state, and the padding.
-const NAME_BESIDE = 250;
-const NAME_ROWS = 3, NAME_EM = parseFloat(TOKENS.scale["--t-lead"]) * 1.08, NAME_PAD = 32, NAME_GAP = 8;
+// Between the row of rooms and the view under it.
+const GAP = 14;
 
 const CSS = `
 .apl { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .apl .row { flex: 1; min-height: 0; display: grid; gap: var(--gap); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .apl[data-orient="portrait"] .row { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(288px, 1fr); overflow-y: auto; scrollbar-width: none; }
 .apl .none { padding: 18px 20px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); font-size: var(--t-body); color: var(--muted); }
-/* More than three machines: tiles fill the room, or stand in a low strip under the large ones; names are one quiet row. */
-.apl[data-many] { gap: var(--gap); overflow-y: auto; scrollbar-width: none; }
-.apl .tiles { flex: 1 0 auto; display: grid; gap: var(--gap); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); }
-.apl[data-strip] .tiles { flex: none; grid-auto-rows: 92px; }
-.apl[data-strip] .apt .pic { opacity: 1; }
-.apl[data-strip][data-orient="portrait"] .row { grid-auto-rows: minmax(0, 1fr); }
-.apl[data-strip][data-orient="portrait"] .apc :is(.bar, .sm) { margin-top: 8px; }
-/* On a phone the page is scrolled: a large machine keeps the height its picture and words need. */
-.stage[data-form="phone"] .apl[data-strip][data-orient="portrait"] .row { flex: none; grid-auto-rows: 300px; overflow: visible; }
-.stage[data-form="phone"] .apl[data-strip][data-curves][data-orient="portrait"] .row { grid-auto-rows: 372px; }
-.apl[data-strip]:not([data-words="under"]) .apc .sm { display: flex; flex-wrap: wrap; column-gap: 14px; }
-.apl[data-strip][data-count="1"] .apc .big { --most: min(var(--v-hero), 14vh); }
-/* A long name among more than three: two lines, in every card, so that the machines stand level. */
-.apl[data-long] .apc { --top: 48px; }
-.apl[data-long] .apc .nm { font-size: var(--t-title); line-height: 1.25; white-space: normal; text-wrap: balance; overflow: visible; }
-.apl .names { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
-.apl .names .lb { margin-right: 8px; font-size: var(--t-lead); color: var(--faint); }
-.apl :is(.apt, .apn) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.apl :is(.apt, .apn):focus-visible { outline: 2px solid var(--tungsten); outline-offset: -2px; }
-.apl .apn svg { width: 18px; height: 18px; }
 /* The picture has a clear margin of its own (a tenth on each side), which needs no room: --room lets it hang over, so
    that the machine itself fills the cell. The cell begins a little before the card's padding: an open door may too. */
 .apc { position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 22px 26px 18px; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
@@ -232,12 +201,12 @@ const CSS = `
 
 /* Among three or more, where there is less room: the line and its two numbers, in a row that every card has, so that the machines stand level. */
 .apl:not([data-roomy]) .apc .curve:not([hidden]) { grid-area: curve; display: flex; margin: 20px 4px 10px 0; }
-.apl:not([data-roomy]) :is(.apc, .apt) .curve > :is(.hd, .when) { display: none; }
+.apl:not([data-roomy]) .apc .curve > :is(.hd, .when) { display: none; }
 .apl:not([data-roomy]) .apc .curve { --axis: 64px; }
-.apl[data-curves][data-count="3"][data-orient="portrait"]:not([data-strip]) .row { grid-auto-rows: minmax(350px, 1fr); }
+.apl[data-curves][data-count="3"][data-orient="portrait"] .row { grid-auto-rows: minmax(350px, 1fr); }
 .apl[data-curves] .apc { grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "curve curve" 66px "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); }
 .apl[data-curves][data-words="under"] .apc { grid-template: "top" var(--top) "pic" minmax(0, 1fr) "say" 166px "curve" 66px "set" 30px / minmax(0, 1fr); }
-${METERED_CSS}${CURVE_CSS}${TILE_CSS}${NAME_CSS}`;
+${CURVE_CSS}`;
 
 let LIVE = null;                     // the mounted page, for the step the app calls on a swipe
 
@@ -245,30 +214,14 @@ let LIVE = null;                     // the mounted page, for the step the app c
 const current = (ctx, all) => all.find((s) => s.id === ctx.route?.sub) ?? (all.length === 1 ? all[0] : null);
 const wholeHome = (ctx, all = spaces(ctx)) => all.length > 1 && !current(ctx, all);
 // The views a swipe leads through: the whole home, then its rooms.
+// A room of more devices than stand large side by side is shown like the whole home: what works in front, every other one in the list under it.
+const FEW = 3;
+const viewOf = (ctx, all = spaces(ctx)) => { const room = current(ctx, all); return wholeHome(ctx, all) ? HOME : room?.machines.length > FEW ? `room ${room.id}` : "cards"; };
+// Its devices as a list has them: the page says already which room it is.
+const roomAlone = (ctx) => { const room = current(ctx, spaces(ctx)); return room ? [{ ...room, title: "" }] : []; };
 const subsOf = (all) => (all.length > 1 ? [HOME, ...all.map((s) => s.id)] : all.map((s) => s.id));
 const placeOf = (ctx, all = spaces(ctx)) => (wholeHome(ctx, all) ? { id: HOME, title: ctx.t("ng.appliances.whole_home") } : current(ctx, all));
 const knows = (ctx) => machinesOf(ctx).length > 0;
-const stripColumns = (n, w) => { const c = Math.min(n, Math.max(2, Math.floor(w / STRIP_W))); return c > 2 && n % c === 1 ? c - 1 : c; };
-function namesThatFit(ctx, rest, w) {
-  const chip = (words) => words.reduce((n, s) => n + widthOf(s) * NAME_EM + NAME_GAP, NAME_PAD);
-  let rows = 1, x = chip([ctx.t("ng.appliances.rest_label")]) - NAME_PAD + NAME_GAP;
-  const place = (size) => { if (x + size > w && x > 0) { rows++; x = 0; } x += Math.min(w, size); return rows <= NAME_ROWS; };
-  const sizes = rest.map((m) => chip([m.name, besideName(ctx, m), ownPower(ctx, m)].filter(Boolean))), number = chip([restingCount(ctx, rest), "mm"]);
-  let n = 0;
-  for (let i = 0; i < sizes.length; i++) {
-    if (!place(sizes[i])) return n;
-    // So many names, if the number still finds its place after them.
-    if (rows < NAME_ROWS || x + number <= w) n = i + 1;
-  }
-  return rest.length;
-}
-// Upright the large ones share the height with the strip of the others.
-function mostLarge(n, { w, h, upright }) {
-  if (!upright) return 3;
-  let most = 3;
-  while (most > 0 && n > most && most * (LARGE_H + GAP) + Math.ceil((n - most) / stripColumns(n - most, w)) * (STRIP_H + GAP) > h) most--;
-  return most;
-}
 const dotOf = (space) => (space.machines.some((m) => m.state === "error") ? "alert" : space.machines.some((m) => m.state === "done") ? "routine" : undefined);
 export const APPLIANCES = {
   available: (ctx) => !!ctx?.config?.appliances_page,
@@ -294,7 +247,7 @@ export const APPLIANCES = {
 ${ROOMS_CSS}`;
     root.className = "apw"; body.className = "apb";
     root.append(body); host.append(style, root);
-    let bar = null, home = null, view = null;
+    let bar = null, kind = null, view = null;
     // The row of rooms, and what it leaves of the screen for the view under it.
     function inner() {
       const all = spaces(ctx), menu = ctx.form === "phone" && ctx.size?.orientation === "portrait" ? 58 : 0;      // a phone's menu lies under the page
@@ -306,13 +259,13 @@ ${ROOMS_CSS}`;
     function update(c) {
       ctx = c;
       root.dataset.orient = ctx.size?.orientation ?? "landscape";
-      const within = inner(), whole = wholeHome(ctx);
-      if (view && whole === home) { view.update(within); return; }
+      const within = inner(), wanted = viewOf(ctx);
+      if (view && wanted === kind) { view.update(within); return; }
       // What had the focus goes with the view: the row's button for the new one takes it.
       const held = body.contains(root.getRootNode().activeElement);
       view?.destroy();
-      home = whole;
-      view = (home ? mountHome : mountRoom)(body, within);
+      kind = wanted;
+      view = kind === "cards" ? mountRoom(body, within) : mountHome(body, within, kind === HOME ? {} : { of: roomAlone });
       if (held) root.querySelector('.apr [aria-pressed="true"]')?.focus({ preventScroll: true });
     }
     update(ctx);
@@ -335,13 +288,11 @@ function mountRoom(host, ctx) {
   const style = document.createElement("style"), root = document.createElement("div");
   style.textContent = CSS;
   root.className = "apl";
-  root.innerHTML = `<div class="row"></div><div class="none"></div><div class="tiles"></div><div class="names"><span class="lb"></span><button type="button" class="apn" data-more aria-haspopup="dialog"><span class="nm"></span>${CHEVRON}</button></div>`;
+  root.innerHTML = `<div class="row"></div><div class="none"></div>`;
   host.append(style, root);
-  const [row, none, tiles, names] = root.children, label = names.firstChild, more = names.lastChild;
-  const hosts = { large: row, tiles, names };
-  const cards = new Map();         // machine id -> {form, el, write(m, now), update(m)?, destroy()}
+  const [row, none] = root.children;
+  const cards = new Map();         // machine id -> {el, write(m, now), update(m)?, destroy()}
   const fingers = new Map();       // the pointers that are down, and of what kind: id -> pointerType
-  const fitted = fitter(tiles);
   let plan = null, settle = null;
 
   function write(card, m, now) {
@@ -434,67 +385,40 @@ function mountRoom(host, ctx) {
     const card = { el, parts, m, run: null, rows: null, of: null, gone: false, draw: () => write(card, card.m, new Date()) }, picture = mountMachine(el.querySelector(".pic"), options(m));
     return { el, write(one, now) { card.m = one; follow(card, one, now); write(card, one, now); }, update: (one) => picture.update(options(one)), destroy() { card.gone = true; picture.destroy(); el.remove(); } };
   }
-  function small(make, m) {
-    const it = make("button", m);
-    it.el.dataset.machine = m.id;
-    it.el.setAttribute("aria-haspopup", "dialog");
-    const { write } = it;
-    return Object.assign(it, { write: (one, now) => write(ctx, one, now) });
-  }
-  const MAKE = { large: build, tile: (m) => meteredTile(() => ctx, m, () => fitted.fit()), name: (m) => small(nameOf, m) };
-
   // Who stands where. Under a finger nobody changes places: the machines are the new ones, their places the old.
   function planFor(space) {
-    const { w = 1280, h = 800 } = ctx.size ?? {}, upright = ctx.size?.orientation === "portrait";
-    const room = { w: w - HEAD_H, h: h - HEAD_H, upright };
+    const all = space?.machines ?? [], upright = ctx.size?.orientation === "portrait";
     if ((fingers.size || settle) && plan?.space === space?.id) {
-      const now = new Map(space?.machines.map((m) => [m.id, m]));
-      const kept = Object.fromEntries(["large", "tiles", "names", "more"].map((k) => [k, plan[k].map((m) => now.get(m.id) ?? m)]));
-      return { ...plan, ...kept, upright };
+      const now = new Map(all.map((m) => [m.id, m]));
+      return { ...plan, large: plan.large.map((m) => now.get(m.id) ?? m), upright };
     }
-    const all = space?.machines ?? [], l = layoutOf(all, { most: mostLarge(all.length, room), fit: (rest) => namesThatFit(ctx, rest, room.w) });
-    const strip = l.large.length > 0 && l.tiles.length > 0;
-    const cols = strip ? stripColumns(l.tiles.length, room.w)
-      : columnsFor(l.tiles.length, room.w, room.h - (l.names.length || l.more.length ? 60 : 0), wideOf(l.tiles, sizesOf(root, false), fitted.width) + GAP);
-    return { ...l, space: space?.id, strip, cols, upright, name: (upright ? room.w : room.w / Math.max(1, l.large.length) - GAP) - NAME_BESIDE };
+    return { large: all, space: space?.id, upright };
   }
 
   function draw() {
     const now = new Date(), space = current(ctx, spaces(ctx)), within = root.getRootNode(), was = within.activeElement;
     plan = planFor(space);
     const { large, upright } = plan;
-    plan.roomy = large.length > 0 && large.length < 3 && !plan.tiles.length && !plan.names.length && !plan.more.length;
+    plan.roomy = large.length > 0 && large.length < 3;
     root.toggleAttribute("data-roomy", plan.roomy);
     root.dataset.count = large.length;
     root.dataset.orient = upright ? "portrait" : "landscape";
     root.dataset.words = large.length > 2 && !upright ? "under" : "beside";
-    // A door that stands open needs room: all large machines of the room then have the same scale.
+    // A door that stands open needs room: all machines of the room then have the same scale.
     root.toggleAttribute("data-ajar", large.some((m) => m.door === "open" && slotOf(m) > 1));
-    root.toggleAttribute("data-long", plan.tiles.length + plan.names.length > 0 && large.some((m) => widthOf(m.name) * NAME_EM * 1.45 > plan.name));
-    root.toggleAttribute("data-many", plan.tiles.length + plan.names.length > 0);
-    root.toggleAttribute("data-strip", plan.strip);
-    root.style.setProperty("--cols", plan.cols);
-    none.hidden = !!space; row.hidden = !large.length; tiles.hidden = !plan.tiles.length; names.hidden = !plan.names.length && !plan.more.length;
+    none.hidden = !!space; row.hidden = !large.length;
     text(none, space ? "" : ctx.t(knows(ctx) ? "ng.appliances.none_here" : "ng.appliances.none"), true);
-    const focused = root.contains(was) ? was.dataset.machine ?? (was === more ? "" : null) : null;
-    const shown = new Set();
-    for (const [list, form] of Object.entries(FORMS)) {
-      const els = plan[list].map((m) => {
-        let card = cards.get(m.id);
-        if (card?.form !== form) { card?.destroy(); cards.set(m.id, card = { ...MAKE[form](m), form }); } else card.update?.(m);
-        card.write(m, now);
-        shown.add(m.id);
-        return card.el;
-      });
-      arrange(hosts[list], list === "names" ? [label, ...els, more] : els);
-    }
+    const focused = root.contains(was) ? was.dataset.machine : null, shown = new Set();
+    arrange(row, large.map((m) => {
+      let card = cards.get(m.id);
+      if (card) card.update(m); else cards.set(m.id, card = build(m));
+      card.write(m, now);
+      shown.add(m.id);
+      return card.el;
+    }));
     for (const [id, card] of cards) if (!shown.has(id)) { card.destroy(); cards.delete(id); }
-    fitted.set(plan.tiles.map((m) => cards.get(m.id)), { strip: plan.strip });
-    text(label, !plan.names.length ? "" : ctx.t(plan.names.some(untold) ? "ng.appliances.others_label" : "ng.appliances.rest_label"));
-    more.hidden = !plan.more.length;
-    text(more.firstChild, plan.more.length ? restingCount(ctx, plan.more) : "", true);
-    // A machine that has taken another form, or that was moved, has lost the focus.
-    if (focused !== null && within.activeElement !== was) (cards.get(focused)?.el ?? (more.hidden ? null : more))?.focus({ preventScroll: true });
+    // A machine that was moved has lost the focus.
+    if (focused && within.activeElement !== was) cards.get(focused)?.el.focus({ preventScroll: true });
   }
 
   // The room holds still while a finger is down and a moment after the last one, for the click that follows.
@@ -514,25 +438,25 @@ function mountRoom(host, ctx) {
   for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, lift, true);
 
   root.addEventListener("click", (e) => {
-    const el = e.target.closest?.("[data-machine], [data-more]");
-    if (el === more) openResting(ctx, plan.more.map((m) => m.id)); else if (el) openMachine(ctx, el.dataset.machine);
+    const el = e.target.closest?.("[data-machine]");
+    if (el) openMachine(ctx, el.dataset.machine);
   });
 
   // The minutes go down without a word from Home Assistant.
-  const timer = setInterval(() => { const now = new Date(); for (const list of Object.keys(FORMS)) for (const m of plan[list]) cards.get(m.id).write(m, now); fitted.fit(); }, TICK_MS);
+  const timer = setInterval(() => { const now = new Date(); for (const m of plan.large) cards.get(m.id).write(m, now); }, TICK_MS);
   draw();
   return {
     update(c) { ctx = c; draw(); },
     onCover(c) { ctx = c; for (const m of plan.large) cards.get(m.id)?.update(m); },
     destroy() {
-      clearInterval(timer); clearTimeout(settle); fitted.destroy();
+      clearInterval(timer); clearTimeout(settle);
       for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, lift, true);
       window.removeEventListener("blur", away, true); document.removeEventListener("visibilitychange", away);
       for (const card of cards.values()) card.destroy();
       cards.clear();
       host.replaceChildren();
     },
-    get entities() { return [...plan.large.flatMap((m) => [m.entity, ...settingIds(m), m.readings.energy]), ...[...plan.tiles, ...plan.names, ...plan.more].flatMap((m) => [m.entity, ...meterIds(m)]), modeOf(config), config.helpers?.appliances_motion].filter(Boolean); },
+    get entities() { return [...plan.large.flatMap((m) => [m.entity, ...settingIds(m), m.readings.energy]), modeOf(config), config.helpers?.appliances_motion].filter(Boolean); },
   };
 }
 
