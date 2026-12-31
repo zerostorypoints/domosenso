@@ -6,13 +6,13 @@ import { FAIL_AGE, HOUR, sessionCache } from "./history.js";
 
 const sessions = new WeakMap(), requests = new WeakMap();
 
-function contacts(hass, sources, end, days) {
-  const cache = sessionCache(sessions, hass, end);
+function contacts(hass, sources, end, days, now) {
+  const cache = sessionCache(sessions, hass, now);
   const live = sources.map(id => hass.states?.[id]);
   const key = JSON.stringify([days, sources, live.map(s => [s?.state, s?.last_changed])]);
   const hit = cache.get(key);
-  if (hit && (!hit.failed || end - hit.at < FAIL_AGE)) return hit.promise;
-  const entry = { at: end };
+  if (hit && (!hit.failed || now - hit.at < FAIL_AGE)) return hit.promise;
+  const entry = { at: now };
   entry.promise = historyRowsOf(hass, sources, end - days * 24 * HOUR, end).then(rows => {
     // Recorder can lag the state change. Keep the known transition, even for an outage.
     sources.forEach((id, i) => {
@@ -37,7 +37,7 @@ export function drawBands(svg, label, ctx, events, id, start, end, days) {
   if (!svg || pair?.display !== "bands" || !(end > start) || !pair.sources.every(k => ctx.hass.states?.[k])) return;
   const request = {};
   requests.set(label, request);
-  contacts(ctx.hass, pair.sources, end, days).then(rows => {
+  contacts(ctx.hass, pair.sources, end, days, Number(ctx.now?.() ?? Date.now())).then(rows => {
     if (!rows || requests.get(label) !== request) return;
     const open = eventIntervals(pair, rows, start, end).filter(i => i.state === "open");
     if (!open.length) return;

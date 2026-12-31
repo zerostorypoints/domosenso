@@ -92,3 +92,16 @@ test("a late contact response cannot mark the next tile", async () => {
   assert.equal(svg.querySelector("rect"), null);
   assert.equal(label.textContent, "");
 });
+
+test("failed contact history retries even when the last plotted reading is fixed", async () => {
+  const { ctx, start, end } = fixture();
+  let now = end, calls = 0;
+  ctx.now = () => new Date(now);
+  ctx.hass.callWS = async () => { calls++; throw Error("offline"); };
+  for (const delay of [0, 29999, 30000]) {
+    now = end + delay;
+    drawBands(hostOf(), hostOf(), ctx, pairs, pairs[0].measurement, start, end, 1);
+    await tick();
+    assert.equal(calls, delay < 30000 ? 1 : 2);
+  }
+});

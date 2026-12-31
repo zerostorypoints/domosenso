@@ -38,8 +38,7 @@ export function cachedRead(store, hass, now, key, empty, read, onFallback) {
     entry.failed = true;
     if (now - hit?.saved < 2 * MAX_AGE) {
       entry.saved = hit.saved;
-      entry.value = hit.value;
-      if (onFallback) return onFallback(hit.value);
+      entry.value = onFallback ? onFallback(hit.value) : hit.value;
     }
     return entry.value ?? empty;
   })();
@@ -132,9 +131,9 @@ async function repairAirHours(hass, query, result, start, end) {
 }
 
 // The last Air chart still shows known gaps, but cannot confirm uninterrupted high CO₂.
-function staleAirRows(series) {
+function staleAirRows(series, gaps, now) {
   return Object.fromEntries(Object.entries(series).map(([id, rows]) =>
-    [id, rows.map(row => ({ ...row, beforeGap: true }))]));
+    [id, markGaps(rows.map(row => ({ ...row, beforeGap: true })), gaps.get(id) ?? [], now)]));
 }
 
 // {[id]: [{t, mean, min, max}]} in time order; an empty object when there is no callWS.
@@ -153,11 +152,17 @@ export function hourly(hass, ids, now = Date.now(), scope = {}, store = sessions
     types: ["mean", "min", "max"],
   };
   const air = !!scope.starts;
+  // A new outage can arrive even if statistics for another sensor fail.
+  const freshGaps = new Map();
   return cachedRead(store, hass, now, key, {}, async entry => {
     // Bound the detailed read even on Climate's week view. The optional
     // reads must never wipe a previously known break when just one fails.
     const [stats, states] = await Promise.all([
-      hass.callWS(query),
+      (async () => hass.callWS(query))().catch(error => {
+        if (!air) throw error;
+        entry.incomplete = true;
+        return {};
+      }),
       air || (scope.climate && hass.states)
         ? historyRowsOf(hass, ids, end - 24 * HOUR, end).catch(() => { entry.incomplete = true; return {}; })
         : {},
@@ -181,10 +186,13 @@ export function hourly(hass, ids, now = Date.now(), scope = {}, store = sessions
         const back = to == null ? null : history.find(p => p.t > from && p.t < to && numeric(p.s) != null);
         gaps.push([from, back?.t ?? to]);
       }
-      if (air && entry.incomplete) for (const row of rows) row.beforeGap = true;
+      if (air && entry.incomplete) {
+        freshGaps.set(id, gaps);
+        for (const row of rows) row.beforeGap = true;
+      }
       return [id, markGaps(rows, gaps, now)];
     }));
-  }, air ? staleAirRows : undefined);
+  }, air ? series => staleAirRows(series, freshGaps, now) : undefined);
 }
 
 // Keep the timestamps until the last drawing step. A live reading cannot close

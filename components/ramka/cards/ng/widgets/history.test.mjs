@@ -154,3 +154,25 @@ for (const failure of ["history", "statistics", "both"]) {
     assert.deepEqual([historyCalls, statsCalls], [3,3]);
   });
 }
+
+for (const failure of ["5minute", "hour"]) {
+  test(`fresh outages still split cached Air rows when ${failure} statistics fail`, async () => {
+    let refresh = 0;
+    const hours = [4,3,2,1].map(n => ({ start:T-n*HOUR, mean:1500 }));
+    const hass = { callWS: async q => {
+      if (refresh === 2 || (refresh && q.period === failure)) throw Error("offline");
+      if (q.period === "hour") return { x:hours, y:refresh ? hours.slice(0,2) : hours };
+      return refresh ? { x:[{s:"unknown",lu:(T-2*HOUR)/1000}, {s:"1500",lu:(T-HOUR)/1000}] } : {};
+    }};
+    const read = now => hourly(hass, ["x","y"], now, {starts:{}});
+    const first = await read(T);
+    for (refresh = 1; refresh <= 2; refresh++) {
+      const {x,y} = await read(T+MAX_AGE+(refresh-1)*FAIL_AGE);
+      assert.deepEqual(x.map(r => r.t), [T-4*HOUR,T-3*HOUR,T-HOUR]);
+      assert.equal(x[1].breakAfter, true);
+      assert.equal(highSince(x, 1200), null);
+      assert.equal(y.length, 4);
+      assert.deepEqual(first.x.map(r => r.t), hours.map(r => r.start));
+    }
+  });
+}
