@@ -75,9 +75,12 @@ def evaluate(template, states, this=None, now=NOW, areas=None, stands=None, **ex
     env.tests["datetime"] = lambda v: isinstance(v, datetime)
 
     class States:
-        """`states('a.b')` and `states.a.b.last_updated`, `.last_reported`."""
+        """`states('a.b')`, `states['a.b'].last_changed` and `states.a.b.last_updated`, `.last_reported`."""
         def __call__(self, entity):
             return states.get(entity, ("unknown", {}))[0]
+
+        def __getitem__(self, entity):
+            return {"last_changed": states[entity][2]}
 
         def __getattr__(self, domain):
             return {e.split(".")[1]: {"last_updated": s[2], "last_reported": s[-1]} for e, s in states.items() if e.split(".")[0] == domain and len(s) > 2}

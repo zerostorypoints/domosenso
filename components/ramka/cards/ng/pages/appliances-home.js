@@ -3,6 +3,7 @@
 // list, one that stops goes back; one that draws clearly more than the one before it passes it. A tap opens the device; the row
 // of rooms above (widgets/appliance-rooms.js) leads to the rooms, in each of which every device keeps its place.
 import { active, displayWord, meterIds, spaces } from "../widgets/appliance-data.js";
+import { readDays } from "../widgets/appliance-day.js";
 import { needOf, placesOf, wordsIn } from "../widgets/appliance-place.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { STAGE_CSS, stageRow, stageTile } from "../widgets/appliance-stage.js";
@@ -79,7 +80,7 @@ export function mountHome(host, ctx, { far = false, of: spacesOf = (c) => spaces
   style.textContent = CSS; root.className = "aph"; inner.className = "all"; card.className = "card"; root.toggleAttribute("data-far", far);
   inner.append(card); root.append(inner); host.append(style, root);
   const ruler = rulerOf(inner), forms = new Map(), sizes = (of) => pxOf(root, of[far ? "far" : "near"]);
-  let all = [], order = [], held = 0, was = null;
+  let all = [], order = [], held = 0, was = null, days = {}, asked = null;
   const drew = new Map();
   // What it draws; at work the most of the last while.
   function wattsBy(m) {
@@ -101,6 +102,7 @@ export function mountHome(host, ctx, { far = false, of: spacesOf = (c) => spaces
   function draw() {
     const now = new Date(), size = box();
     all = spacesOf(ctx);
+    past();
     const list = all.flatMap((s) => s.machines.map((m) => ({ m, room: s.title }))), by = new Map(list.map((x) => [x.m.id, x]));
     const metered = list.some(({ m }) => m.readings?.power), front = list.filter(({ m }) => inFront(m, now)).map(({ m }) => m), ids = new Set(front.map((m) => m.id));
     // Under a finger nothing changes its place.
@@ -123,7 +125,7 @@ export function mountHome(host, ctx, { far = false, of: spacesOf = (c) => spaces
         f?.destroy();
         forms.set(id, f = form === "tile" ? stageTile(m, { far, live }) : stageRow(m, { far }));
       }
-      f.write(ctx, m, now, room, metered);
+      f.write(ctx, m, now, room, metered, days);
       next.set(id, { ...places[i], form });
     });
     for (const [id, f] of forms) if (!by.has(id)) { f.destroy(); forms.delete(id); }
@@ -136,6 +138,13 @@ export function mountHome(host, ctx, { far = false, of: spacesOf = (c) => spaces
     if (moves && was.key !== key && was.size === `${size.w}x${size.h}`) for (const [id, b] of next) travel(forms.get(id).el, was.at.get(id), b, was.at.get(id)?.form !== b.form);
     was = { key, size: `${size.w}x${size.h}`, at: next };
     if (focused && forms.has(focused) && focus !== inner.getRootNode().activeElement) forms.get(focused).el.focus({ preventScroll: true });
+  }
+  // The last 24 hours of every meter, drawn when they arrive, and nothing else with them.
+  function past() {
+    const ask = readDays(ctx.hass, all.flatMap((s) => s.machines.map((m) => m.readings?.power)));
+    if (ask === asked) return;
+    asked = ask;
+    ask.then((got) => { if (asked !== ask || !got) return; days = got; for (const f of forms.values()) f.past?.(days, new Date()); });
   }
   // Tiles of one size have words of one size.
   function put(ranked, at, n) {
@@ -161,6 +170,6 @@ export function mountHome(host, ctx, { far = false, of: spacesOf = (c) => spaces
   seen?.observe(root);
   document.fonts?.addEventListener?.("loadingdone", again);
   return { update(c) { ctx = c; draw(); }, onCover(c) { ctx = c; draw(); },
-    destroy() { clearInterval(timer); clearTimeout(lifting); for (const type of LIFTS) window.removeEventListener(type, lift, true); seen?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", again); ruler.remove(); for (const f of forms.values()) f.destroy(); host.replaceChildren(); },
+    destroy() { asked = null; clearInterval(timer); clearTimeout(lifting); for (const type of LIFTS) window.removeEventListener(type, lift, true); seen?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", again); ruler.remove(); for (const f of forms.values()) f.destroy(); host.replaceChildren(); },
     get entities() { const list = all.flatMap((s) => s.machines); return [...list.flatMap((m) => [m.entity, ...meterIds(m)]), ...costIds(ctx.hass, list), ...sunIds(ctx.hass, list.map((m) => m.readings?.power)), modeOf(ctx.config), ctx.config.helpers?.appliances_motion].filter(Boolean); } };
 }

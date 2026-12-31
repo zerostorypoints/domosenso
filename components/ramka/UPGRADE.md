@@ -2,7 +2,18 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.84.0 (unreleased) · Overview, appliances and Editorial fixes
+## 0.85.0 (unreleased) · The last 24 hours behind a device's words (SPEC-101)
+
+Nothing to do. A large tile of Appliances, on the page and in Ambient, has a quiet wave at its foot: when the device ran in the last 24 hours, about how long, and how much it drew beside its other runs.
+
+- It runs over the whole width of the tile, faintly in front of the picture; its right edge is now. It has no axis and no number; the height goes by the root of the power, so a long wash at 150 W is seen beside its heating.
+- Only a device with `readings.power` has it, whose sensor the Recorder keeps statistics of (`state_class: measurement`). Standby is a low band; the lines of the list have none.
+- A device that is switched on and does not work has a white dot before its name in the list, beside the word "On". Take `appliances` 0.13.0 with it: it tells that of what cooks, and a coffee machine that keeps warm no longer runs.
+- One question to the Recorder for all devices, at most every five minutes.
+- New: a picture for a coffee machine of the `type` `portafilter_grinder` (`appliances` 0.13.0), an espresso machine with its grinder beside it.
+- The cup under every coffee machine is a small one of porcelain that stands on the tray, in place of the tall glass.
+
+## 0.84.0 (2026-12-30) · Overview, appliances and Editorial fixes
 
 ### The overview has its own list of cards (SPEC-111)
 

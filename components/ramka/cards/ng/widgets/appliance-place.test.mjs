@@ -40,6 +40,14 @@ test("a picture is in the middle of its tile's height, whatever its shape, and g
   }
 });
 
+test("two devices in one picture are not cut by the edge, and leave the words their half", () => {
+  for (const size of [{ w: 610, h: 480 }, { w: 378, h: 199 }, { w: 646, h: 496 }]) {
+    const p = pictureIn(filledBy({ box: [.07, .35, .86, .6], pair: true }), size), right = p.left + p.w * .86;
+    assert.ok(right <= size.w && p.left >= size.w * .4, `${size.w}: ${p.left} to ${right}`);
+    assert.ok(pictureIn(filledBy({ box: [.07, .35, .86, .6] }), size).left + size.w * .5 > size.w, "one alone still runs over it");
+  }
+});
+
 test("a machine with its door open is not cut by the edge", () => {
   for (const at of [{ w: 514, h: 360 }, { w: 281, h: 145 }]) { const shape = filledBy({ box: [.1, .1, .8, .8] }, { open: true }), p = pictureIn(shape, at); assert.ok(p.left + p.w * shape[0] <= at.w); }
 });

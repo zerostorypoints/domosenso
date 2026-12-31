@@ -37,12 +37,16 @@ sure only by cable.
 
 An `oven`, a `hob`, a `kettle`, a `coffee_machine` and a `cooker` (a cooking processor) are known by `power` alone. Power tells that they work, never how hot they are, which zone is on
 or what the program is; and one that is `ready` may still be hot. A hob ends without `done`, a kettle is `done` for 10 minutes, an oven for 30, once its end is certain. `end_after` is 0.5 minutes for a
-kettle, 2 for a hob, 5 for a coffee machine and 15 for the others by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
+kettle or a coffee machine, 2 for a hob, 5 for a cooker and 10 for an oven by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
 wired, often on several phases: they need a meter of that circuit, not a plug, and one circuit for both cannot tell them apart.
 
-A `coffee_machine` is `running` while it is on and keeps itself warm, whether or not coffee is made: its heater comes on for seconds every few minutes, and `end_after` (5 minutes by default)
-must be longer than that pause. Switched off it is `ready`, without `done`.
-Say which sort it is with `type`: `automatic` (beans to cup) or `portafilter` (an espresso machine). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
+A `coffee_machine` is `running` while it heats up or brews, and only switched on (`ready`, `powered` true) while it keeps itself warm: then its heater comes on for up to half a minute every minute or two. By default it runs
+once one spell of it has brought 3.5 Wh (`start_energy`): a large jump in 6 to 10 seconds, one of 500 W in 25, and at the latest after 25 s. A pulse that keeps it warm brings less, nearly always; for its first 10 to 15 seconds a cup
+looks the same as such a pulse, so it cannot be told sooner by power alone. What knows it at once, as a script on the plug that sees the pump in each second's reading or a sensor of vibration, is named as `signal`: a run begins with its `on`. It has ended after half a minute without (`end_after`), and ends without `done`; the times shown are those of the jump and of its end.
+An `oven` runs once a spell has brought 3 Wh: after some 4 to 10 seconds of heating. An oven and a cooker end the sooner the shorter they worked: a pause ends the use when it is as long as the work before it, at least a minute and at most the kind's `end_after`. With an `end_after` of your own every pause may last that long, as for any other kind.
+Less than two minutes is no `done` and no `last_run`: an oven that was only turned on and off again has not baked.
+Where the power tells that such a device is switched on though it does not work, it is `ready` with `powered` true, and `off` below: over 2 W for a cooker, 3 for a hob or coffee machine, 5 for an oven (`on_above`).
+Say which sort it is with `type`: `automatic` (beans to cup), `portafilter` (an espresso machine) or `portafilter_grinder` (one with its grinder beside it, on the same plug). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
 shown as an automatic one.
 
 A `floor_heating` and a `water_heater` (a hot water tank with an electric heater) are switched by their own thermostat. They take `power` alone (`entity` and an optional `above`): `heating` while they draw
@@ -105,10 +109,12 @@ The limit `above`, over which the device counts as working, may be left out: it 
 dishwasher, 15 for a cooker or fridge, 30 for a hob or coffee machine, 50 for a floor heating or water heater, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
-draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
+draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after`, 15 minutes for a washer, dryer or dishwasher, must be
 checked against a recorded cycle of your machine: take a time longer than its longest quiet spell. One that is too short
 shows as `done` in the middle of a wash, and then as a new run with a later start.
-The default `start_after` of 0.1 minutes (6 s) shows a start almost at once and still passes over a pulse; `0` waits for nothing.
+The default `start_after` of 0.1 minutes (6 s; about half a minute for a coffee machine and an oven, which `start_energy` lets begin sooner) shows a start almost at once and still passes over a pulse; `0` waits for nothing.
+`start_energy`, in Wh, begins a run before that wait is over, by what the spell has brought so far; with a `start_after` of your own it counts only when you give it too.
+`signal` names an entity that is `on` when the machine certainly works, and begins a run without any wait; for two minutes it also bridges a low reading, then the power alone ends the run, even when the signal stays `on`, and still begins one that the signal missed.
 A plug that reports rarely, as some do through their maker's cloud, errs both ways: a short run can be missed, and one high
 reading counts as drawn until the next one comes, so that a pulse becomes a run and then `done` for hours. Give such a plug a
 `start_after` longer than the time between its reports.
@@ -117,7 +123,7 @@ A dishwasher that opens its own door to dry is given without `door`: the sensor 
 
 `on_above` (W, optional) tells a machine that is switched on from one that is off: at that power or less it is `off`, above it
 `ready`. Read the plug with the machine off, and on but not started, and take a value between the two, as 0.5 for 0 W and 1 W.
-Without it such a machine is always `ready`, and `powered` is null. Leave it out if the two do not differ.
+A cooker, an oven, a hob and a coffee machine have a value by default (above). Without one such a machine is always `ready`, and `powered` is null. Leave it out if the two do not differ.
 
 ## Mapping a machine
 
@@ -245,7 +251,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | attribute | holds |
 |---|---|
 | `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
-| `type` | of a coffee machine: `automatic`, `portafilter`, or null where nobody said; other kinds do not have it |
+| `type` | of a coffee machine: `automatic`, `portafilter`, `portafilter_grinder`, or null where nobody said; other kinds do not have it |
 | `power_typical` | true: `power_min` and `power_max` are usual for such a device, not its own |
 | `power_min`, `power_max`, `power_above` | in W: the least it draws at work, the most, and the limit above which it counts as working; null where not known |
 | `runs` | whether this kind works in runs with an end; false for what is simply on or off |
@@ -274,7 +280,7 @@ A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player
 - A fault does not end a run: a wash that goes on after it keeps its start. A 3D printer's does: what it prints next is another print.
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
 - With `power` the sensor says only `ready`, `running`, `done` or `offline`, and with `on_above` also `off`. It runs once the power was above the limit for
-  `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power
+  `start_after`, or its spell brought `start_energy`, and is done once it was below for `end_after`; the start and the end are the moments the power
   crossed the limit. After a loss of over 2 minutes, a restart or a jump of the clock the run goes on and `end_after` counts anew.
   With a `door`, one opened after the last heating means emptied: the sensor goes from `running` to `ready`.
 - `area` and `area_name` follow Home Assistant within a minute, also while the machine is away.

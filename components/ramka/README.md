@@ -1694,7 +1694,8 @@ front in large tiles, at most five: the one that draws the most first and larges
 others by what they draw. What does not work is a list below, a line each. Where nothing works all devices are tiles of one
 size, on a phone the list. A large tile has at the left the name with what the device does under it, the watts, and a row of numbers, each
 over its name: the end or the start, the cost of 24 hours. At its right is the picture, in the middle of the height; behind it is a light, the stronger the more the device draws. In a low
-tile the numbers stand beside the watts; where there is no room for all, the last give way. What an hour costs is in the device's window. Without any meter in the home the
+tile the numbers stand beside the watts; where there is no room for all, the last give way. What an hour costs is in the device's window. At its foot a quiet wave shows the last 24 hours (0.85.0): when the device ran,
+about how long and how much beside its other runs; it runs over the whole width, faintly in front of the picture, and its right edge is now. It needs `readings.power` with the Recorder's statistics; standby is a low band. Without any meter in the home the
 time left or the state is what stands in large.
 
 A device that starts takes its place by what it draws, one that stops leaves, and the others keep their order; it changes when one draws
@@ -1857,7 +1858,7 @@ tile can tell. With `energy: true` and `energy_devices: true` a tap opens Energy
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, battery, floor heating, hot water tank and 3D printer as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, with a portafilter, and that with its grinder), fridge, battery, floor heating, hot water tank and 3D printer as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 
