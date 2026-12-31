@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
+import subprocess
+from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -41,6 +42,40 @@ def describe(root):
     return row
 
 
+def _same_repository(root, rows):
+    """Only registered checkouts of one repository can share a home id."""
+    from agent_workspace import WorkspaceError, git
+
+    paths = {root.resolve() / row["directory"] for row in rows}
+    if any(row["status"] != "declared" for row in rows):
+        return False
+    repositories = set()
+    try:
+        for path in paths:
+            marker = path / ".git"
+            if marker.is_symlink() or not marker.exists():
+                return False
+            # A stale registration can survive a checkout being replaced by a copy.
+            # Verify Git's return pointer, including relative worktree paths.
+            own = Path(git(path, "rev-parse", "--absolute-git-dir")).resolve()
+            common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+            if marker.is_file():
+                backlink = own / "gitdir"
+                if not backlink.is_file() or backlink.is_symlink() or backlink.stat().st_size > 8192:
+                    return False
+                if (own / backlink.read_text().rstrip("\n")).resolve() != marker:
+                    return False
+                if own.parent != common / "worktrees":
+                    return False
+            elif own != marker or own != common:
+                return False
+            repositories.add(common)
+    except (OSError, ValueError, RuntimeError, WorkspaceError, subprocess.SubprocessError):
+        # Path.resolve raises RuntimeError on symlink loops before Python 3.13.
+        return False
+    return len(repositories) == 1
+
+
 def discover(root):
     homes = [
         describe(path)
@@ -50,10 +85,14 @@ def discover(root):
         and path.is_dir()
         and (path / HOME_FILE).is_file()
     ]
-    counts = Counter(row["id"] for row in homes if row["id"])
+    groups = defaultdict(list)
     for row in homes:
-        if counts[row["id"]] > 1:
-            row["status"] = "duplicate"
+        if row["id"]:
+            groups[row["id"]].append(row)
+    for rows in groups.values():
+        if len(rows) > 1 and not _same_repository(root, rows):
+            for row in rows:
+                row["status"] = "duplicate"
     return homes
 
 

@@ -25,7 +25,8 @@
 import { registerPage } from "../shell/pages.js";
 import { esc, value, numberOf, roomName, onResize } from "../widgets/base.js";
 import { el, levelPaint, fadedFill, exceedFill } from "../widgets/chart.js";
-import { hourly } from "../widgets/history.js";
+import { drawBands } from "../widgets/contact-bands.js";
+import { HOUR, hourly } from "../widgets/history.js";
 import { airSources, airMetadata, airScope, shown as isShown, hasReadings, entitiesOf, limitsFor, levelOf, roomTiles, worstOf } from "../widgets/air-data.js";
 import { todayOf, tint, levelTint } from "../widgets/climate-tint.js";
 import { tileCss, bandHtml, placeBand } from "../widgets/tile-curve.js";
@@ -50,10 +51,18 @@ ${tileCss("asa")}
   calc(100cqh - var(--rsv) + var(--pad) - min(calc(var(--h-scr-curve) + 2.4 * var(--t-scr-mm)), 44cqh)))); }
 .asa-tile .t .u { top: 0; font-size: .3em; margin-left: .3em; }
 .asa-tile .t .u:empty { display: none; }
-/* Colour is state: the value amber when raised, coral when high; no status word (.h stays empty). */
+/* Colour is state: the value amber when raised, coral when high; the small key names a band on the curve. */
 .asa-tile[data-level="raised"] .t .v { color: var(--raised); }
 .asa-tile[data-level="high"] .t .v { color: var(--alert); }
-.asa-tile .h { display: none; }
+.asa-tile .h:empty { display: none; }
+.asa-tile .h:not(:empty)::before { content:""; display:inline-block; width:.7em; height:.7em; background:var(--s1); opacity:.65; border-radius:2px; margin-right:.4em; }
+@container tile (max-width: 610px) {
+  .asa-tile .hd .h:not(:empty) { font-size:var(--t-cap); width:.7em; text-overflow:clip; }
+}
+@container tile (min-width: 320px) and (max-width: 610px) {
+  .asa-main .hd .h:not(:empty) { width:auto; font-size:var(--t-cap); white-space:normal; overflow-wrap:anywhere; text-align:right; }
+}
+.asa-tile .h:not(:empty) { min-width: 0; max-width: 52%; color: var(--s1); overflow: hidden; text-overflow: ellipsis; }
 /* A station without a friendly name can fall back to a long entity ID.
    Fit the label to its tile before wrapping, preserving the normal size for short names. */
 .asa-room .n {
@@ -182,23 +191,27 @@ export const AMBIENT_AIR = {
       const text = value(t.value, t.digits);
       tile.dataset.level = t.level ?? "";
       tile.querySelector(".v").textContent = text;
-      // No status word: the value's colour (amber raised, coral high) is the status.
-      tile.querySelector(".h").textContent = "";
       tile.style.setProperty("--glow", levelTint(t.level, 0.16));
       tile.style.setProperty("--fit", String(fitOf(text, t.unit)));
       const low = t.kind === "score";
-      const day = todayOf(rows[t.entity], t.value, now());
+      const time = now();
+      const day = todayOf(rows[t.entity], t.value, time);
       // The fill follows the line (the hourly mean): an hour's brief spike that the line does not show
       // colours nothing, so no colour stands where the curve is under the limit.
       const ext = (day?.points ?? []).map((p) => p[1]);
       const svg = tile.querySelector("svg.crv");
       svg.replaceChildren();
       const c = placeBand(tile.querySelector(".band"), day?.points ?? [], (a, b) => curveRange(a, b, t.limits), (v) => value(v, t.digits));
+      const first = day?.points[0]?.[0], last = day?.points.at(-1)?.[0];
+      const midnight = time.getTime() - (day?.now ?? 0) * HOUR;
+      drawBands(c && svg, tile.querySelector(".h"), ctx, src.events, t.entity,
+        midnight + first * HOUR, midnight + last * HOUR, 1);
       if (!c) return;
       const paint = levelPaint(svg, c.Y, { lo: c.lo, hi: c.hi, raised: t.limits.raised, high: t.limits.high, base: tint(null), low });
       // The soft area under the line in the neutral; the hours past a limit as patches over it.
-      svg.append(el("path", { class: "ar", d: `${c.d} L${c.W} ${c.H} L0 ${c.H}Z`, ...fadedFill(svg, tint(null), [c.W, c.H], ".22") }),
-        ...exceedFill(svg, c.xy.map((p) => p[0]), ext, c.d, { raised: t.limits.raised, high: t.limits.high, low }, [c.W, c.H]));
+      svg.append(el("path", { class: "ar", d: c.area, ...fadedFill(svg, tint(null), [c.W, c.H], ".22") }),
+        ...c.runs.flatMap(r => exceedFill(svg, r.xs, ext.slice(r.start, r.start + r.xs.length), r.d,
+          { raised: t.limits.raised, high: t.limits.high, low }, [c.W, c.H])));
       for (const lim of [t.limits.raised, t.limits.high]) {
         if (lim > c.lo && lim < c.hi) svg.append(el("line", { class: "lim", x1: 0, x2: c.W, y1: c.Y(lim).toFixed(1), y2: c.Y(lim).toFixed(1) }));
       }

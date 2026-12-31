@@ -1092,6 +1092,7 @@
       "chart_label": "{reading} over the last {hours} hours, with its limits and events",
       "event": "{label} open {time}, {minutes} min",
       "legend": "{label} open",
+      "legend_window": "When the window was open",
       "limit_raised": "raised {value}",
       "limit_high": "high {value}",
       "rooms": "Rooms",

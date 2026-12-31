@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Lokalny odczyt temperatury i wilgotności ze zgodnych czujników Wi-Fi Tuya.",
+    "assistant": {
+      "explain": {
+        "title": "Lokalne czujniki Tuya",
+        "description": "Odbiornik pokazuje temperaturę i wilgotność z ostatniego pełnego pomiaru przez Wi-Fi. Po upływie ustawionego czasu obie wartości są niedostępne.",
+        "examples": [
+          "Kiedy pomiar Tuya traci ważność?"
+        ]
+      }
+    }
+  }
+}

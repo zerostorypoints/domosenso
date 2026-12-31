@@ -127,6 +127,55 @@ def test_refuse_primary_bad_input_and_external_link_before_writes(fresh, capsys)
     assert not (fresh / "domosenso.yaml").exists()
 
 
+def test_primary_and_linked_home_are_visible_but_another_clone_conflicts(fresh, tmp_path, capsys, monkeypatch):
+    setup(capsys, fresh)
+    git(fresh, "add", ".")
+    git(fresh, "commit", "-m", "Home")
+    git(tmp_path / "primary", "merge", "--ff-only", "task/setup")
+    homes = cli(capsys, "homes", "--root", tmp_path)["homes"]
+    assert [(h["checkout"], h["status"]) for h in homes] == [
+        ("linked", "declared"), ("primary", "declared")
+    ]
+    git(tmp_path, "clone", "primary", "other clone")
+    report = cli(capsys, "--home", tmp_path, "start", fail=True)
+    assert "duplicate home IDs" in report["reason"]
+    assert [row["status"] for row in report["projects"]] == ["duplicate"] * 3
+    monkeypatch.setenv("GIT_COMMON_DIR", str(tmp_path / "primary" / ".git"))
+    homes = cli(capsys, "homes", "--root", tmp_path)["homes"]
+    assert [row["status"] for row in homes] == ["duplicate"] * 3
+
+
+def test_registered_worktree_with_another_checkouts_git_pointer_conflicts(fresh, tmp_path, capsys):
+    setup(capsys, fresh)
+    git(fresh, "add", ".")
+    git(fresh, "commit", "-m", "Home")
+    other = tmp_path / "second"
+    git(fresh, "worktree", "add", "-b", "task/second", str(other))
+    (other / ".git").write_bytes((fresh / ".git").read_bytes())
+    assert [h["status"] for h in cli(capsys, "homes", "--root", tmp_path)["homes"]] == ["duplicate"] * 2
+
+
+def test_looping_git_backlink_reports_duplicate_homes(fresh, tmp_path, capsys):
+    setup(capsys, fresh)
+    git(fresh, "add", ".")
+    git(fresh, "commit", "-m", "Home")
+    git(tmp_path / "primary", "merge", "--ff-only", "task/setup")
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)
+    metadata = Path(git(fresh, "rev-parse", "--absolute-git-dir"))
+    (metadata / "gitdir").write_text(str(loop / ".git") + "\n")
+    assert [h["status"] for h in cli(capsys, "homes", "--root", tmp_path)["homes"]] == ["duplicate"] * 2
+
+
+def test_copied_git_pointer_does_not_confirm_a_checkout(fresh, tmp_path, capsys):
+    setup(capsys, fresh)
+    other = tmp_path / "copy"
+    other.mkdir()
+    for name in (".git", "domosenso.yaml", "domosenso.lock"):
+        (other / name).write_bytes((fresh / name).read_bytes())
+    assert [h["status"] for h in cli(capsys, "homes", "--root", tmp_path)["homes"]] == ["duplicate"] * 2
+
+
 def test_discover_siblings_without_guessing_or_leaking(fresh, tmp_path, capsys):
     setup(capsys, fresh, kind="unknown")
     (tmp_path / "shortcut").symlink_to(fresh, target_is_directory=True)

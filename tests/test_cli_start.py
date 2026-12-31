@@ -85,17 +85,16 @@ def invoke(root, settings, event):
     return json.loads(result.stdout).get('hookSpecificOutput', {})
 
 
-def test_parent_and_duplicates(fresh, tmp_path, clients, monkeypatch, capsys):
+def test_parent_with_two_worktrees_of_one_home(fresh, tmp_path, clients, monkeypatch, capsys):
     setup(capsys, fresh)
     git(fresh, 'add', '.')
     git(fresh, 'commit', '-m', 'home')
     second = tmp_path / 'other'
     git(fresh, 'worktree', 'add', '-b', 'another', str(second))
-    report = cli(capsys, '--home', tmp_path, 'start', fail=True)
+    report = cli(capsys, '--home', tmp_path, 'start')
     assert report['kind'] == 'parent'
-    assert [row['status'] for row in report['projects'] if row.get('id')] == ['duplicate'] * 2
+    assert [row['status'] for row in report['projects'] if row.get('id')] == ['declared'] * 2
     assert not clients.exists()
-    (second / 'domosenso.yaml').write_text((second / 'domosenso.yaml').read_text().replace('example', 'second'))
     assert start(monkeypatch, tmp_path, 'yes', options=('--setup-hooks',)) == 0
     settings = json.loads((tmp_path / '.codex/hooks.json').read_text())
     assert 'planning' in invoke(tmp_path, settings, 'SessionStart')['additionalContext']

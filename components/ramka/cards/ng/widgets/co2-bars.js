@@ -14,7 +14,7 @@ import { spark } from "./chart.js";
 import { contact } from "./ventilation.js";
 import { eventsOf } from "../../lib/air-trend-data.js";
 import { overviewAir } from "./air-data.js";
-import { hourly } from "./history.js";
+import { hourly, hourPoints } from "./history.js";
 
 const CSS = `
 .arow { flex: 1; display: grid; gap: var(--gap); align-items: end; margin-top: 8px; }
@@ -117,10 +117,11 @@ export function mount(host, ctx, opts = {}) {
     if (!room || !access.visible(ctx, room)) { svg.replaceChildren(); return; }
     const { raised, high } = limitsOf(ctx, opts.limits);
     const v = numberOf(ctx.state(room.co2));
-    const vals = [...(rows?.[room.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
+    const points = hourPoints(rows?.[room.co2], v, now().getTime());
+    const vals = points.map(p => p[1]);
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_co2", { limit: raised }));
     spark(svg, vals, co2Level(v, { raised, high }) === "high" ? "var(--alert)" : "var(--s3)",
-      { levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised, label: ctx.t("ng.ambient.limit", { value: raised }) });
+      { points, levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised, label: ctx.t("ng.ambient.limit", { value: raised }) });
   }
 
   function updateNear() {

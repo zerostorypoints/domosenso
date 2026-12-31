@@ -8,7 +8,7 @@
 // height, flush with the tile's foot), and what it shows follows its height in pixels: the curve
 // with the low and high labelled; shorter, the curve and its dots; under MIN_CURVE nothing, the
 // value and its status keep the tile. The value never shrinks for the curve.
-import { pathOf, size } from "./chart.js";
+import { pathsOf, size } from "./chart.js";
 import { curvePoints } from "./climate-tint.js";
 
 // The shortest band that still draws a curve (its dots), and the curve's least height between the
@@ -45,7 +45,7 @@ export const tileCss = (p) => `
 .${p}-tile .band { position: relative; flex: 1 1 0; min-height: 0; max-height: min(calc(var(--h-scr-curve) + 2.4 * var(--t-scr-mm)), 44cqh);
   margin: auto calc(-1 * (var(--pad) + 4px)) calc(-1 * var(--pad)); font-size: var(--t-scr-mm); pointer-events: none; }
 .${p}-tile .band svg.crv, .${p}-tile .band .mm { position: absolute; inset: 0; width: 100%; height: 100%; }
-.${p}-tile svg.crv .ln { fill: none; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.${p}-tile svg.crv .ln { stroke-linecap: round; fill: none; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 .band:not([data-show="labels"]) .mm .lb { display: none; }
 .band:not([data-show="labels"]):not([data-show="curve"]) > * { visibility: hidden; }
 /* Today's low and high: a dot on the curve's lowest and highest point with its value, the high above and
@@ -81,7 +81,7 @@ export function placeCurve(pts, range = (a, b) => [a, b], { W = 100, H = 40, y0 
   const xy = curvePoints(pts, { x0: 0, x1: W, y0, y1, lo, hi, h0: pts[0][0], h1: pts.at(-1)[0] });
   const Y = (v) => y1 - ((y1 - y0) * (v - lo)) / (hi - lo || 1);
   const at = (v) => { const i = vals.indexOf(v); return { x: (xy[i][0] / W) * 100, y: (xy[i][1] / H) * 100, v }; };
-  return { xy, d: pathOf(xy), Y, lo, hi, W, H, ext: { min: at(Math.min(...vals)), max: at(Math.max(...vals)) } };
+  return { xy, ...pathsOf(pts, xy, H), Y, lo, hi, W, H, ext: { min: at(Math.min(...vals)), max: at(Math.max(...vals)) } };
 }
 
 // The labels' size in a band (its font, --t-scr-mm), 22 px where it cannot be read.

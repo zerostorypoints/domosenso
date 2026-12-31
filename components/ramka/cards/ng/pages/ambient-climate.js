@@ -26,7 +26,7 @@
 import { registerPage } from "../shell/pages.js";
 import { formatDate } from "../../lib/i18n.js";
 import { esc, value, numberOf, roomName, onResize } from "../widgets/base.js";
-import { el, size, pathOf } from "../widgets/chart.js";
+import { el, size, pathsOf } from "../widgets/chart.js";
 import { tileCss, bandHtml, placeBand } from "../widgets/tile-curve.js";
 import { isOutside, rangeText } from "../widgets/climate-data.js";
 import { tint, todayOf, curvePoints } from "../widgets/climate-tint.js";
@@ -177,7 +177,7 @@ function drawCurve(tile, pts) {
   const [ar, ln] = band.querySelectorAll("path");
   const c = placeBand(band, pts, (lo, hi) => [lo - 0.4, hi + 0.3], (v) => `${value(v, 1)}°`);
   if (!c) { ar.removeAttribute("d"); ln.removeAttribute("d"); return false; }
-  ar.setAttribute("d", `${c.d} L${c.W} ${c.H} L0 ${c.H}Z`);
+  ar.setAttribute("d", c.area);
   ln.setAttribute("d", c.d);
   return true;
 }
@@ -343,8 +343,8 @@ export const AMBIENT_CLIMATE = {
       defs.append(line, area);
       chart.append(defs, el("line", { x1: nx, x2: X1, y1: ny, y2: ny, class: "dash" }));
       if (pts.length > 1) {
-        const d = pathOf(pts);
-        chart.append(el("path", { d: `${d} L${nx.toFixed(1)} ${axis} L${pts[0][0].toFixed(1)} ${axis}Z`, fill: `url(#${gid}-a)` }),
+        const { d, area } = pathsOf(day.points, pts, axis);
+        chart.append(el("path", { d: area, fill: `url(#${gid}-a)` }),
           el("path", { d, class: "one-line", stroke: `url(#${gid}-l)` }));
       }
       // The marks: the low under its point, the high over it, each held inside the chart.
@@ -380,7 +380,7 @@ export const AMBIENT_CLIMATE = {
       drawOverview();
       if (view) drawOne();
       // The statistics, at most every 5 minutes (history.js keeps the answer); drawn when they arrive.
-      const ask = hourly(ctx.hass, [...rooms.map((r) => r.temperature), outside], now().getTime());
+      const ask = hourly(ctx.hass, [...rooms.map((r) => r.temperature), outside], now().getTime(), { climate: true });
       if (ask !== asked) {
         asked = ask;
         ask.then((res) => {

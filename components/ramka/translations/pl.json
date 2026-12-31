@@ -1092,6 +1092,7 @@
       "chart_label": "{reading} w ostatnich {hours} godzinach, z granicami i zdarzeniami",
       "event": "{label} otwarte {time}, {minutes} min",
       "legend": "{label} otwarte",
+      "legend_window": "Okresy otwarcia okna",
       "limit_raised": "podwyższone {value}",
       "limit_high": "wysokie {value}",
       "rooms": "Pokoje",

@@ -326,6 +326,14 @@ intervals too short to tap directly. The chart closes after
 45 seconds without interaction or when the Ramka leaves ambient mode. Closing the chart reveals
 the current view of the ambient rotation.
 
+The paired Climate charts and the Ambient Air curves also draw `bands`. Add one rule set
+per measurement to `trend_events`. For example, to compare a window with room temperature,
+humidity and CO₂, use each of those three sensor ids as a separate `measurement` with the
+same contact and rules. Each chart uses its own time scale. Climate can show a week or month
+of statistics even if Recorder only has a few days of contact history. Only known open
+intervals are shaded. A blank interval by itself does not prove the window was closed.
+Render the NG dashboard again and refresh its card resources to pick up the bindings.
+
 Home Assistant Recorder must keep the measurement and the event sources named in the rules.
 Each Ramka reads history from its own Home Assistant. Missing states appear as gaps, including
 when a source is recorded only by a separate Home Assistant.
