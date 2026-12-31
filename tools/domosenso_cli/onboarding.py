@@ -49,19 +49,30 @@ def _same_repository(root, rows):
     paths = {root.resolve() / row["directory"] for row in rows}
     if any(row["status"] != "declared" for row in rows):
         return False
+    repositories = set()
     try:
         for path in paths:
             marker = path / ".git"
             if marker.is_symlink() or not marker.exists():
                 return False
-            listing = git(path, "worktree", "list", "--porcelain", "-z")
-            registered = {Path(field.removeprefix("worktree ")).resolve()
-                          for field in listing.split("\0") if field.startswith("worktree ")}
-            if not paths.issubset(registered):
+            # A stale registration can survive a checkout being replaced by a copy.
+            # Verify Git's return pointer, including relative worktree paths.
+            own = Path(git(path, "rev-parse", "--absolute-git-dir")).resolve()
+            if marker.is_file():
+                backlink = own / "gitdir"
+                if not backlink.is_file() or backlink.is_symlink() or backlink.stat().st_size > 8192:
+                    return False
+                if (own / backlink.read_text().rstrip("\n")).resolve() != marker:
+                    return False
+            elif own != marker:
                 return False
+            common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+            if marker.is_file() and own.parent != common / "worktrees":
+                return False
+            repositories.add(common)
     except (OSError, ValueError, WorkspaceError, subprocess.SubprocessError):
         return False
-    return True
+    return len(repositories) == 1
 
 
 def discover(root):

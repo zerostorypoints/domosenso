@@ -142,6 +142,16 @@ def test_primary_and_linked_home_are_visible_but_another_clone_conflicts(fresh, 
     assert [row["status"] for row in report["projects"]] == ["duplicate"] * 3
 
 
+def test_registered_worktree_with_another_checkouts_git_pointer_conflicts(fresh, tmp_path, capsys):
+    setup(capsys, fresh)
+    git(fresh, "add", ".")
+    git(fresh, "commit", "-m", "Home")
+    other = tmp_path / "second"
+    git(fresh, "worktree", "add", "-b", "task/second", str(other))
+    (other / ".git").write_bytes((fresh / ".git").read_bytes())
+    assert [h["status"] for h in cli(capsys, "homes", "--root", tmp_path)["homes"]] == ["duplicate"] * 2
+
+
 def test_copied_git_pointer_does_not_confirm_a_checkout(fresh, tmp_path, capsys):
     setup(capsys, fresh)
     other = tmp_path / "copy"
