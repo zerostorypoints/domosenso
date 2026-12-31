@@ -48,7 +48,24 @@ AGAIN_AFTER = 1000  # photos before one comes again, when the caller does not sa
 MEMORY = 5000  # photos shown that are remembered: the most --again-after can ask for
 REST = 5  # the events shown last, which rest while others have photos left
 DRAWS = 12  # events drawn at most to fill one series, besides one for each of its photos
-LONG_DIR = "@ramka-long"  # stand-ins for longer paths; "@" keeps it out of the draw and the index walk
+# A Home Assistant backup lists a folder, then opens each file, and can fail as a whole when one is gone by then. Of the
+# names it leaves out at any depth only this one takes files of ours (`**/__pycache__/*`, Supervisor and Core): what a
+# script will remove or rename lies in such a folder, on the same file system as its target.
+UNPACKED = "__pycache__"
+OLD_LONG_DIR = "@ramka-long"  # up to 0.85.0 the stand-ins lay here themselves
+LONG_DIR = f"{OLD_LONG_DIR}/{UNPACKED}"  # stand-ins for longer paths; "@" keeps it out of the draw and the index walk
+
+
+def temporary(path):
+    """Where to write what then replaces `path`; its folder is made."""
+    folder, name = os.path.split(path)
+    if os.path.basename(folder) != UNPACKED:
+        folder = os.path.join(folder, UNPACKED)
+    try:
+        os.mkdir(folder)  # not makedirs: a photo_dir that is not there stays an error
+    except FileExistsError:
+        pass
+    return os.path.join(folder, name + ".tmp")
 
 
 def stand_in(rel):
@@ -68,7 +85,7 @@ def shown_path(root, rel):
                 os.path.getsize(dst) == os.path.getsize(src) and os.path.getmtime(dst) >= os.path.getmtime(src))):
             return short
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        tmp = dst + ".tmp"
+        tmp = temporary(dst)
         if os.path.exists(tmp):
             os.remove(tmp)
         try:
@@ -121,8 +138,8 @@ def load_state(path):
 
 
 def save_state(path, state):
-    tmp = path + ".tmp"
     try:
+        tmp = temporary(path)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
         os.replace(tmp, path)

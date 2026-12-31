@@ -2,7 +2,23 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.85.0 (unreleased) · The last 24 hours behind a device's words (SPEC-101)
+## 0.85.1 (2026-12-31) · The photos no longer make a backup fail
+
+Nothing to do. A Home Assistant backup that packed the config folder while the Ramka changed its photos could fail as a whole:
+`Error adding .../www/ramka/@series/<name>.jpg.tmp to tarfile: [Errno 2] No such file or directory`.
+
+- What the photo scripts later remove or rename now lies in folders named `__pycache__`, which Home Assistant's and
+  the Supervisor's backup leave out at any depth: the copies for the screen in `<photo_dir>/@series/__pycache__/`, the stand-ins
+  for long paths in `<photo_dir>/@ramka-long/__pycache__/`, and every temporary file. The copies and stand-ins
+  in the old places go by themselves within the first two series; a backup that runs in just that moment can still fail once.
+- Without `photo_source`, a photo on screen whose path is longer than 255 characters can be missing after the update until the next series.
+- A `.tmp` file that a run cut short left in an old place stays there; it does no harm and can be deleted.
+- A backup therefore no longer holds the copies. After a restore the next series makes them again; until then, or while
+  the NAS is off, the photos page has none. Your own photos under `photo_dir` are in the backup as before.
+- The error is also gone, for every program, with Supervisor 2026.12.5 or later, which passes over a file that has gone. Check that
+  your last automatic backup succeeded, under Settings > System > Backups.
+
+## 0.85.0 (2026-12-31) · The last 24 hours behind a device's words (SPEC-101)
 
 Nothing to do. A large tile of Appliances, on the page and in Ambient, has a quiet wave at its foot: when the device ran in the last 24 hours, about how long, and how much it drew beside its other runs.
 
