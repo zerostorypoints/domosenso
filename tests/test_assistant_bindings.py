@@ -36,6 +36,7 @@ def air_limits():
 
 CAPABILITIES = {
     'ble-reception': set(),
+    'tuya-lan': set(),
     'plants': {'watering_need', 'status', 'last_watered', 'water_in'},
     'climate-air': {'temperature', 'humidity', 'status', 'air_readings', 'air_assessment'},
     'media': {'now_playing', 'status', 'mains'}, 'lights': {'status'}, 'calendar': {'agenda'},
@@ -121,6 +122,7 @@ def test_audio_and_wind_defaults_follow_component_templates(tmp_path):
 def test_all_components_declare_translated_capabilities_and_render_bindings(tmp_path):
     examples = {'calendar': {'calendar': 'calendar.family'}, 'weather': {'weather': 'weather.forecast_home'},
                 'media': {'media_player': 'media_player.living_room_speaker'},
+                'tuya-lan': {'devices': {'office': {'host': '192.0.2.1', 'device_id': 'example', 'local_key': 'example_only_key'}}},
                 'floorplan': {}, 'remote-access': {'hostname': 'ha.example.org', 'token_file': '/secret/token'},
                 'live-sound': {'bssid': 'aa:bb:cc:dd:ee:01'}}
     assert set(CAPABILITIES) == {p.parent.name for p in (ROOT / 'components').glob('*/component.yaml')}
@@ -166,7 +168,7 @@ def test_all_components_declare_translated_capabilities_and_render_bindings(tmp_
         assert set(bindings) == {'subjects', 'policies'}
         roles = {f['role'] for c in definitions for f in c['required_facts'] + c['optional_facts']}
         assert all(set(subject['fields']) <= roles for subject in bindings['subjects'])
-        assert bindings['subjects'] or cid in {'ble-reception', 'audio-sensor', 'remote-access', 'floorplan', 'gate-remote', 'knob', 'media-knob', 'pocket', 'roon', 'screen-host', 'live-sound', 'media-screen', 'music-bar', 'notices', 'watchdog', 'energy', 'energy-meter', 'appliances', 'installation-diagram'}
+        assert bindings['subjects'] or cid in {'ble-reception', 'tuya-lan', 'audio-sensor', 'remote-access', 'floorplan', 'gate-remote', 'knob', 'media-knob', 'pocket', 'roon', 'screen-host', 'live-sound', 'media-screen', 'music-bar', 'notices', 'watchdog', 'energy', 'energy-meter', 'appliances', 'installation-diagram'}
         if cid == 'remote-access':
             assert bindings == {'subjects': [], 'policies': []}
 

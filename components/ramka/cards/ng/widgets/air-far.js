@@ -11,7 +11,7 @@
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
 import { overviewAir } from "./air-data.js";
-import { hourly } from "./history.js";
+import { hourly, hourPoints } from "./history.js";
 
 const CSS = `
 :host([data-far]) { padding: 20px 30px 8px 28px; container-type: size; container-name: card; --spark: 58px; }
@@ -75,10 +75,11 @@ export function mount(host, ctx, opts = {}) {
     if (!worst || !access.visible(ctx,worst)) { svg.replaceChildren(); return; }
     const { raised, high } = limitsOf(ctx, opts.limits);
     const v = numberOf(ctx.state(worst.co2));
-    const vals = [...(rows?.[worst.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
+    const points = hourPoints(rows?.[worst.co2], v, now().getTime());
+    const vals = points.map(p => p[1]);
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_co2", { limit: raised }));
     spark(svg, vals, co2Level(v, { raised, high }) === "high" ? "var(--alert)" : "var(--s3)",
-      { levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised });
+      { points, levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised });
     if (v == null) svg.querySelector("circle")?.remove();
   }
 

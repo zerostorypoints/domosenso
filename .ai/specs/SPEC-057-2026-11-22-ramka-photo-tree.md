@@ -119,7 +119,8 @@ The owner: a photo whose path is longer than the 255 characters `input_text.<pre
 is shown, not left out; a caption longer than the screen ends in "…".
 
 - The picker and the index give such a photo a short stand-in: a hard link (a copy where the file
-  system has none) at `<photo_dir>/@ramka-long/<first 16 hex of the path's SHA-1>.jpg`. The draw
+  system has none) at `<photo_dir>/@ramka-long/<first 16 hex of the path's SHA-1>.jpg` (since
+  SPEC-109 amendment 1 in `@ramka-long/__pycache__/`). The draw
   takes turns over the real folders as before; only the path it hands to the loop is the stand-in.
   The index lists the photo under the stand-in's path with its real `event` and `folder`, so the
   caption and the caption levels read as for any photo.

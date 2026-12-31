@@ -9,7 +9,7 @@
 import { formatDate } from "../../lib/i18n.js";
 import { attach, esc, value, onResize } from "./base.js";
 import { el, size, levelPaint } from "./chart.js";
-import { airSeries, scaleOf, limitsFor, entitiesOf } from "./air-data.js";
+import { airSeries, bandLegend, scaleOf, limitsFor, entitiesOf } from "./air-data.js";
 import { nameOf } from "./air-readings.js";
 
 const CSS = `
@@ -147,7 +147,7 @@ export function mount(host, ctx, opts = {}) {
         note();
         dataKey = key;
         const legend = body.querySelector(".legend");
-        legend.innerHTML = d?.pair?.display === "bands" ? `<span><i></i>${esc(ctx.t("ng.air.legend", { label: d.pair.label }))}</span>` : "";
+        legend.innerHTML = d?.pair?.display === "bands" ? `<span><i></i>${esc(bandLegend(ctx, d.pair))}</span>` : "";
         draw();
         opts.onData?.(d, reading);
       });

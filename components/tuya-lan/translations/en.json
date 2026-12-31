@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Receive local temperature and humidity reports from compatible Tuya Wi-Fi sensors.",
+    "assistant": {
+      "explain": {
+        "title": "Local Tuya sensors",
+        "description": "The receiver shows temperature and humidity from the last complete Wi-Fi report. Both readings become unavailable after the configured time limit.",
+        "examples": [
+          "When does a Tuya reading expire?"
+        ]
+      }
+    }
+  }
+}

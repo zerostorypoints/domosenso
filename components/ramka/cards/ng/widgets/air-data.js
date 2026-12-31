@@ -8,7 +8,7 @@
 // number, `air.trend_events` (the classic air card's), `air_limits` {raised, high} (input_number ids).
 import { airHistory, eventsOf } from "../../lib/air-trend-data.js";
 import { numberOf, roomName, CO2_SCALE } from "./base.js";
-import { MAX_AGE, FAIL_AGE, HOUR, sessionCache, sessionOf } from "./history.js";
+import { HOUR, cachedRead, sessionOf } from "./history.js";
 
 // The readings in the order of their tiles.
 export const KINDS = ["co2", "pm2_5", "voc", "nox"];
@@ -333,7 +333,6 @@ export const clearAirSeries = () => { sessions = new WeakMap(); };
 
 // A changed visible set invalidates late replies even after a hide → show cycle.
 const scopes = new WeakMap();
-const BRIEF_LOSS_MS = 60_000;
 let generation = 0;
 export function airScope(ctx, src) {
   const configured = src.stations.flatMap(s => s.channels);
@@ -350,26 +349,32 @@ export function airScope(ctx, src) {
   // Recorder has not persisted them by the time the source recovers.
   const now = ctx.now?.().getTime() ?? Date.now();
   const same = prev?.session === session && prev?.user === user;
-  // The detailed series records every gap. Hourly charts can keep their
-  // aggregates during a dropout, then resume only for a brief loss.
-  const gaps = {}, pending = {}, sparkBreaks = {};
-  for (const { entity: id } of configured) {
-    const times = same ? (prev.scope.gaps[id] ?? []).filter(t => t >= now - 24 * HOUR) : [];
-    const start = same ? prev.pending[id] : undefined;
-    const cutoff = same ? prev.scope.sparkBreaks[id] : undefined;
-    if (cutoff >= now - 24 * HOUR) sparkBreaks[id] = cutoff;
-    if (lost.includes(id)) {
-      if (start == null) times.push(now);
-      // A screen may first see an already unavailable sensor.
+  const gaps = {}, outages = {};
+  const bindings = Object.fromEntries(configured.map(c => [c.entity, c.binding]));
+  for (const [id, source] of Object.entries(bindings)) {
+    const intervals = same && prev.bindings[id] === source
+      ? (prev.scope.outages[id] ?? []).filter(([, to]) => to == null || to >= now - 24 * HOUR) : [];
+    const last = intervals.at(-1);
+    const open = last && last[1] == null;
+    if (lost.includes(id) && !open) {
+      // The first observation can already be partway through an outage.
       const changed = Date.parse(ctx.hass.states[id].last_changed);
-      pending[id] = start ?? (Number.isFinite(changed) ? Math.min(changed, now) : now);
-    } else if (start != null && (!channels.some(c => c.entity === id) || now < start || now - start > BRIEF_LOSS_MS)) {
-      sparkBreaks[id] = now;
+      intervals.push([Number.isFinite(changed) ? Math.min(changed, now) : now, null]);
+    } else if (open && !lost.includes(id)) {
+      // The page may have been away since the loss. The current reading
+      // establishes an upper bound until Recorder supplies the first one.
+      const state = ctx.hass.states?.[id];
+      const changed = Date.parse(state?.last_changed);
+      const back = changed > last[0] && Number.isFinite(Number(state.state)) ? Math.min(changed, now) : now;
+      intervals[intervals.length - 1] = [last[0], back];
     }
-    if (times.length) gaps[id] = times;
+    if (intervals.length) {
+      outages[id] = intervals;
+      gaps[id] = intervals.map(([from]) => from);
+    }
   }
-  const scope = { binding, starts, gaps, sparkBreaks, epoch: ++generation };
-  scopes.set(owner, { session, user, scope, pending });
+  const scope = { binding, starts, gaps, outages, epoch: ++generation };
+  scopes.set(owner, { session, user, scope, bindings });
   return scope;
 }
 
@@ -379,30 +384,29 @@ export function airSeries(hass, entity, events, hours, now = Date.now(), scope =
   if (!entity || typeof hass?.callWS !== "function") return Promise.resolve(null);
   const overlay = eventsOf(events, entity);
   const pair = overlay && overlay.sources.every(id => !hass.states || hass.states[id]) ? overlay : null;
-  const cache = sessionCache(sessions, hass, now);
   const contact = pair?.display === "bands" && pair.sources.length === 1
     ? hass.states?.[pair.sources[0]] : null;
   const key = JSON.stringify([entity, pair, hours, scope, contact?.state, contact?.last_changed]);
-  const hit = cache.get(key);
-  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
   const end = now;
   const start = Math.max(now - hours * HOUR, scope.fromMs ?? 0);
-  const entry = { at: now, failed: false, promise: null };
-  entry.promise = Promise.resolve()
-    .then(() => airHistory(hass, entity, pair, start, end))
-    .then((r) => {
-      // HA can notify the screen before Recorder persists the new contact state.
-      // Use the normal short retry window until the latest transition arrives.
-      const changed = Date.parse(contact?.last_changed);
-      if (changed > start && (r.intervals.at(-1)?.from ?? 0) < changed - 2) entry.failed = true;
-      const points = scope.fromMs == null ? [...r.points] : r.points.filter(p => p.t >= scope.fromMs);
-      for (const t of scope.gaps ?? []) if (t >= start && t <= end) points.push({t, v:null});
-      if (scope.gaps?.length) points.sort((a,b) => a.t - b.t);
-      return { points, intervals:r.intervals, pair, start, end };
-    })
-    .catch(() => { entry.failed = true; return null; });
-  cache.set(key, entry);
-  return entry.promise;
+  return cachedRead(sessions, hass, now, key, null, async entry => {
+    const r = await airHistory(hass, entity, pair, start, end);
+    // HA can notify the screen before Recorder persists the new contact state.
+    // Use the normal short retry window until the latest transition arrives.
+    const changed = Date.parse(contact?.last_changed);
+    if (changed > start && (r.intervals.at(-1)?.from ?? 0) < changed - 2) entry.failed = true;
+    const points = scope.fromMs == null ? [...r.points] : r.points.filter(p => p.t >= scope.fromMs);
+    for (const t of scope.gaps ?? []) if (t >= start && t <= end) points.push({t, v:null});
+    if (scope.gaps?.length) points.sort((a,b) => a.t - b.t);
+    return { points, intervals:r.intervals, pair, start, end };
+  });
+}
+
+export function bandLegend(ctx, pair) {
+  const contact = pair.sources.length === 1 ? ctx.hass.states?.[pair.sources[0]] : null;
+  return contact?.attributes?.device_class === "window"
+    ? ctx.t("ng.air.legend_window")
+    : ctx.t("ng.air.legend", { label: pair.label });
 }
 
 // The value a step series held at time t (the last point at or before it), or null.

@@ -1,0 +1,39 @@
+id: tuya-lan
+version: 0.1.0
+summary: Local temperature and humidity from sleeping Tuya Wi-Fi sensors
+description_key: meta.description
+photo: null
+devices:
+  requires:
+    - kind: temperature-humidity-sensor
+      feature: authenticated Tuya 3.4 LAN reports
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+integrations:
+  - name: domosenso_tuya_lan
+    source: local
+    path: custom_components/domosenso_tuya_lan
+    setup: Copy the bundled integration and configure private device credentials in HA
+inputs:
+  devices:
+    type: "map[slug, {host: string, device_id: string, local_key: string}]"
+    note: "Configure privately in Home Assistant with secret references."
+  expire_minutes:
+    type: int
+    default: 90
+    note: "Each pair becomes unavailable after this many minutes without a fresh report."
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+artifacts:
+  templates: [templates/assistant-bindings.yaml.j2]
+provides:
+  entities:
+    - {id: "sensor.tuya_lan_<slug>_temperature", stability: stable, quantity: temperature, subject: room, note: "Celsius, last_sample in UTC"}
+    - {id: "sensor.tuya_lan_<slug>_humidity", stability: stable, quantity: humidity, subject: room, note: "Relative humidity, last_sample in UTC"}
+tested:
+  ha: ["2026.9.2", "2026.12.2"]
+  homes: 0
+local_only: true

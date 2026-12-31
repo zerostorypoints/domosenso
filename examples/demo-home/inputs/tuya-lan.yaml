@@ -1,0 +1,2 @@
+# The demo renders assistant metadata only. Real devices are configured privately in HA.
+devices: {}

@@ -2,12 +2,12 @@
 // cards/lib/climate-widgets.js, else the card config's rooms), their series colours, a week of the
 // Recorder's hourly statistics and the way a range is written.
 //
-// The week is one call for the whole series set (the rooms' temperatures and the outside), kept for
+// Weekly statistics and recent interruptions are batched across rooms and outside, kept for
 // five minutes as history.js keeps the 24 hours: the chart and the rooms list ask for the same set
 // and share the answer, the 24 h / 7 days switch only slices it, and a hass update never asks again
 // within that time. A failed read is asked again after 30 s.
 import { readWidget, hasReading } from "../../lib/climate-widgets.js";
-import { HOUR, MAX_AGE, FAIL_AGE } from "./history.js";
+import { HOUR, hourly } from "./history.js";
 import { value } from "./base.js";
 
 export const DAY = 24 * HOUR;
@@ -25,40 +25,11 @@ export const SERIES = [
 ];
 export const seriesColor = (i) => SERIES[i % SERIES.length];
 
-const cache = new Map();
-export const clearWeek = () => cache.clear();
+let sessions = new WeakMap();
+export const clearWeek = () => { sessions = new WeakMap(); };
 
-const millis = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
-const numeric = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-
-// {[id]: [{t, mean, min, max}]} for the last seven days, hour by hour, in time order; an empty
-// object when there is no callWS or nothing to ask.
 export function weekly(hass, ids, now = Date.now()) {
-  ids = [...new Set(ids.filter(Boolean))].sort();
-  if (!ids.length || typeof hass?.callWS !== "function") return Promise.resolve({});
-  const key = ids.join(",");
-  const hit = cache.get(key);
-  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
-  const start = Math.floor((now - WEEK) / HOUR) * HOUR;
-  const entry = { at: now, promise: null, failed: false };
-  entry.promise = Promise.resolve(hass.callWS({
-    type: "recorder/statistics_during_period",
-    start_time: new Date(start).toISOString(),
-    end_time: new Date(now).toISOString(),
-    statistic_ids: ids,
-    period: "hour",
-    types: ["mean", "min", "max"],
-  })).then((result) => Object.fromEntries(ids.map((id) => [id,
-    (Array.isArray(result?.[id]) ? result[id] : [])
-      .map((r) => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max) }))
-      .filter((r) => Number.isFinite(r.t) && r.mean != null)
-      .sort((a, b) => a.t - b.t)])))
-    .catch(() => {
-      entry.failed = true;   // asked again after FAIL_AGE, not with the next update
-      return {};
-    });
-  cache.set(key, entry);
-  return entry.promise;
+  return hourly(hass, ids, now, { climate: true, days: 7 }, sessions);
 }
 
 // The series set the chart and the rooms list ask for: every room's temperature and the outside's.

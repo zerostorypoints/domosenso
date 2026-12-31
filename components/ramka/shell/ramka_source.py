@@ -14,10 +14,11 @@ takes longer goes on in the next run too. The list and the rotation name the fam
 outside www, which Home Assistant serves without a login.
 
 `pick` draws as ramka_pick.py does and writes the series as screen-sized JPEGs without EXIF (no place)
-into <photo_dir>/@series, with <photo_dir>/index.json for the captions of these photos only. The series
-before stays too, as a screen may still show it; older copies go. With the source out of reach the last
-series is returned again, also when the NAS does not answer at all: a read from a share that went away can
-block for minutes, so the work runs in a thread that is left behind at its deadline.
+into <photo_dir>/@series/__pycache__, a folder no backup packs (ramka_pick.UNPACKED), with
+<photo_dir>/index.json for the captions of these photos only. The series before stays too, as a screen may
+still show it; older copies go. With the source out of reach the last series is returned again, also when
+the NAS does not answer at all: a read from a share that went away can block for minutes, so the work runs
+in a thread that is left behind at its deadline.
 """
 import fcntl
 import hashlib
@@ -36,8 +37,9 @@ import ramka_index
 import ramka_pick
 
 LIST_NAME = ".ramka_photos.json"
-PART_NAME = ".ramka_photos.part.json"  # a listing that did not fit into one run
-SERIES_DIR = "@series"
+OLD_PART_NAME, OLD_SERIES_DIR = ".ramka_photos.part.json", "@series"  # up to 0.85.0, where a backup packs them
+PART_NAME = f"{ramka_pick.UNPACKED}/{OLD_PART_NAME}"  # a listing that did not fit into one run
+SERIES_DIR = f"{OLD_SERIES_DIR}/{ramka_pick.UNPACKED}"
 BUDGET = 40  # seconds of reading per index run
 INDEX_DEADLINE, PICK_DEADLINE = 52, 25  # seconds until a run gives up on a NAS that does not answer
 SAVE_EVERY = 10  # seconds between two saves of the list while reading, so a run cut short keeps its work
@@ -77,7 +79,8 @@ _locks = []
 
 
 def write_json(path, data):
-    tmp = path + ".tmp"  # one name: each file has one writer at a time, and a run cut short leaves one at most
+    # One name: each file has one writer at a time, and a run cut short leaves one at most.
+    tmp = ramka_pick.temporary(path)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, path)
@@ -148,8 +151,9 @@ def refresh_list(source, state_dir, seconds=BUDGET):
     if part["todo"]:
         write_json(part_path, part)
         return None
-    if os.path.exists(part_path):
-        os.remove(part_path)
+    for path in (part_path, os.path.join(state_dir, OLD_PART_NAME)):
+        if os.path.exists(path):
+            os.remove(path)
     found, failed = part["found"], part["failed"]
     if not found:  # an unmounted share is a missing or an empty folder: never a reason to forget the photos
         if photos:
@@ -256,7 +260,7 @@ def copy_for_screen(src, dst):
         im = ImageOps.exif_transpose(im).convert("RGB")
         im.thumbnail((MAX_EDGE, MAX_EDGE))
         im.info = {}
-        tmp = dst + ".tmp"
+        tmp = ramka_pick.temporary(dst)
         im.save(tmp, "JPEG", quality=88, icc_profile=icc)
     os.replace(tmp, dst)
 
@@ -338,8 +342,7 @@ def last_series(photo_dir):
 
 
 def pick(photo_dir, source, state_dir, count, chosen=(), again=ramka_pick.AGAIN_AFTER):
-    series_dir = os.path.join(photo_dir, SERIES_DIR)
-    os.makedirs(series_dir, exist_ok=True)
+    os.makedirs(os.path.join(photo_dir, SERIES_DIR), exist_ok=True)
     index_path = os.path.join(photo_dir, "index.json")
     # One pick at a time: each removes the copies it does not know.
     if not lock(os.path.join(state_dir, ramka_pick.STATE_NAME + ".lock"), wait=10):
@@ -391,12 +394,13 @@ def pick(photo_dir, source, state_dir, count, chosen=(), again=ramka_pick.AGAIN_
     write_json(index_path, {"generated": datetime.now().isoformat(timespec="seconds"), "count": len(kept),
                             "series": len(entries), "photos": kept})
     keep = {p["path"] for p in kept}
-    for name in os.listdir(series_dir):
-        if f"{SERIES_DIR}/{name}" not in keep:
-            try:
-                os.remove(os.path.join(series_dir, name))
-            except OSError:
-                pass
+    for folder in (SERIES_DIR, OLD_SERIES_DIR):
+        for name in os.listdir(os.path.join(photo_dir, folder)):
+            if f"{folder}/{name}" not in keep:
+                try:
+                    os.remove(os.path.join(photo_dir, folder, name))
+                except OSError:  # also the folder of the copies itself
+                    pass
     return answer(entries)
 
 

@@ -6,9 +6,9 @@
 //           now?: () => Date }
 // Not a card itself: the page's grid holds the tiles, each a card.
 import { attach, esc, value, onResize } from "./base.js";
-import { el, path, size } from "./chart.js";
+import { el, timeCurve, size } from "./chart.js";
 import { contact } from "./ventilation.js";
-import { hourly } from "./history.js";
+import { hourly, hourPoints } from "./history.js";
 import { NAME_KEYS, tilesOf, entitiesOf } from "./air-data.js";
 
 const CSS = `
@@ -67,12 +67,13 @@ export function mount(host, ctx, opts = {}) {
       const svg = b.querySelector("svg");
       svg.replaceChildren();
       if (!t) continue;
-      const vals = [...(rows?.[t.entity] ?? []).map((r) => r.mean), ...(t.value == null ? [] : [t.value])];
+      const points = hourPoints(rows?.[t.entity], t.value, now().getTime());
+      const vals = points.map(p => p[1]);
       const [W, H] = size(svg);
       if (!W || vals.length < 2) continue;
       let lo = Math.min(...vals), hi = Math.max(...vals);
       if (hi === lo) hi = lo + 1;
-      svg.append(el("path", { d: path(vals, 0, W, 3, H - 3, lo, hi), fill: "none", stroke: t.level === "high" ? "var(--alert)" : "var(--muted)", "stroke-width": 1.8, "stroke-linecap": "round" }));
+      svg.append(el("path", { d: timeCurve(points, 0, W, 3, H - 3, lo, hi).d, fill: "none", stroke: t.level === "high" ? "var(--alert)" : "var(--muted)", "stroke-width": 1.8, "stroke-linecap": "round" }));
     }
   }
 
