@@ -16,7 +16,7 @@ Nothing to do. A Home Assistant backup that packed the config folder while the R
 - The error is also gone, for every program, with Supervisor 2026.12.5 or later, which passes over a file that has gone. Check that
   your last automatic backup succeeded, under Settings > System > Backups.
 
-## 0.85.0 (unreleased) · The last 24 hours behind a device's words (SPEC-101)
+## 0.85.0 (2026-12-31) · The last 24 hours behind a device's words (SPEC-101)
 
 Nothing to do. A large tile of Appliances, on the page and in Ambient, has a quiet wave at its foot: when the device ran in the last 24 hours, about how long, and how much it drew beside its other runs.
 
