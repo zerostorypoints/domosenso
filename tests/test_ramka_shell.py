@@ -301,10 +301,10 @@ def test_a_stand_in_no_photo_needs_goes(tmp_path):
     root = tmp_path / "www" / "ramka"
     deep = _long(root)
     run("ramka_index.py", root)
-    assert len(list((root / "@ramka-long").iterdir())) == 1
+    assert len(list((root / "@ramka-long" / "__pycache__").iterdir())) == 1
     (deep / "a.jpg").unlink()
     run("ramka_index.py", root)
-    assert list((root / "@ramka-long").iterdir()) == []
+    assert list((root / "@ramka-long" / "__pycache__").iterdir()) == []
 
 
 # Photos from a folder outside www (ramka_source.py, SPEC-109).
@@ -382,11 +382,11 @@ def test_source_pick_copies_only_two_series_and_never_writes_to_the_source(tmp_p
     before = _files(source)
     for _ in range(6):
         picked = _pick(root, source, state)
-        assert picked["photos"] and all(p.startswith("@series/") for p in picked["photos"])
+        assert picked["photos"] and all(p.startswith("@series/__pycache__/") for p in picked["photos"])
         index = json.loads((root / "index.json").read_text(encoding="utf-8"))
         by_path = {p["path"]: p for p in index["photos"]}
         assert set(picked["photos"]) <= set(by_path) and len(by_path) <= 4
-        assert {f"@series/{p.name}" for p in (root / "@series").iterdir()} == set(by_path)
+        assert {f"@series/__pycache__/{p.name}" for p in (root / "@series" / "__pycache__").iterdir()} == set(by_path)
         assert by_path[picked["photos"][0]]["folder"] == picked["folder"]
         with Image.open(root / picked["photos"][0]) as im:
             assert max(im.size) <= 1920
@@ -565,7 +565,8 @@ def test_source_pick_before_the_list_is_complete_draws_from_what_is_found(tmp_pa
     root, source, state = _source(tmp_path)
     part = {"source": str(source), "started": int(time.time()), "failed": [], "todo": ["Wakacje"],
             "found": {"garden/b.JPG": [1, 2]}}
-    (state / ".ramka_photos.part.json").write_text(json.dumps(part))
+    (state / "__pycache__").mkdir()
+    (state / "__pycache__" / ".ramka_photos.part.json").write_text(json.dumps(part))
     assert _pick(root, source, state)["event"] == "garden"
     assert not (state / ".ramka_photos.json").exists()
 
@@ -600,7 +601,7 @@ def test_source_pick_passes_over_copies_and_fills_the_series(tmp_path):
     picked = _pick(root, source, state, 20)
     assert len(picked["photos"]) == 4  # three of the party, one of the garden
     index = json.loads((root / "index.json").read_text(encoding="utf-8"))
-    assert len(index["photos"]) == 4 and len(list((root / "@series").iterdir())) == 4
+    assert len(index["photos"]) == 4 and len(list((root / "@series" / "__pycache__").iterdir())) == 4
     assert len(_pick(root, source, state, 20)["photos"]) == 4  # there are no others: they come again
 
 
@@ -637,3 +638,86 @@ def test_fresh_state_reads_any_file(monkeypatch, kept):
     state = ramka_pick.fresh_state(kept, {"a": ["0.jpg"]})
     assert ramka_pick.draw({"a": ["0.jpg"]}, state, 1)[1] == ["0.jpg"]
     assert state["looks"] in ([], ["1f"])
+
+
+# A Home Assistant backup lists a folder and then opens each file; one that is gone by then can end it.
+@pytest.fixture
+def vanished(monkeypatch):
+    """Every file the scripts take away, by removing or renaming it, while the test runs."""
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_pick
+    gone = []
+    for name in ("remove", "replace"):
+        real = getattr(ramka_pick.os, name)
+
+        def spy(path, *args, _real=real):
+            _real(path, *args)
+            gone.append(Path(path))
+
+        monkeypatch.setattr(ramka_pick.os, name, spy)
+    return gone
+
+
+def _packed(paths):
+    """Those a backup packs: both Supervisor and Core leave out `**/__pycache__/*`, and nothing else that fits."""
+    return [p for p in paths if p.parent.name != "__pycache__"]
+
+
+def test_source_takes_away_no_file_a_backup_packs(tmp_path, monkeypatch, vanished):
+    root, source, state = _source(tmp_path)
+    module = _module(monkeypatch)
+    monkeypatch.setattr(module, "lock", lambda *a, **k: True)
+    assert module.index(str(source), str(state), budget=-1)["pending"] == 1  # leaves an unfinished listing
+    assert module.index(str(source), str(state))["pending"] == 0
+    for _ in range(6):
+        assert module.pick(str(root), str(source), str(state), 2)["photos"]
+    names = {p.name for p in vanished}
+    assert ".ramka_photos.part.json" in names and "index.json.tmp" in names and ".ramka_photos.json.tmp" in names
+    assert any(n.endswith(".jpg") for n in names) and any(n.endswith(".jpg.tmp") for n in names)
+    assert _packed(vanished) == []
+
+
+def test_pick_takes_away_no_file_a_backup_packs(tmp_path, vanished):
+    import ramka_index
+    import ramka_pick
+    root = tmp_path / "www" / "ramka"
+    deep = _long(root)
+    ramka_pick.main(str(root), 5)
+    (deep / "a.jpg").unlink()
+    ramka_index.main(str(root))
+    names = {p.name for p in vanished}
+    assert ".ramka_rotation.json.tmp" in names and "index.json.tmp" in names
+    assert any(n.endswith(".jpg") for n in names) and any(n.endswith(".jpg.tmp") for n in names)
+    assert _packed(vanished) == []
+
+
+def test_copies_of_an_earlier_version_go(tmp_path):
+    """Up to 0.85.0 they lay in @series/ and @ramka-long/ themselves, where a backup packs them."""
+    root, source, state = _source(tmp_path)
+    old = root / "@series" / "old.jpg"
+    photo(old)
+    (root / "index.json").write_text(json.dumps({"series": 1, "photos": [
+        {"path": "@series/old.jpg", "event": "garden", "folder": "garden"}]}))
+    source.rename(tmp_path / "away")
+    assert _pick(root, source, state)["photos"] == ["@series/old.jpg"]  # still the last series
+    (tmp_path / "away").rename(source)
+    _pick(root, source, state)
+    assert old.exists()  # a screen may still show it
+    _pick(root, source, state)
+    assert not old.exists()
+
+    own = tmp_path / "own"
+    _long(own)
+    photo(own / "@ramka-long" / "0123456789abcdef.jpg")
+    run("ramka_index.py", own)
+    assert not (own / "@ramka-long" / "0123456789abcdef.jpg").exists()
+    [stand_in] = [p["path"] for p in json.loads((own / "index.json").read_text())["photos"] if p["path"].startswith("@")]
+    assert (own / stand_in).is_file()
+
+
+def test_an_unfinished_listing_of_an_earlier_version_goes(tmp_path):
+    root, source, state = _source(tmp_path)
+    old = state / ".ramka_photos.part.json"
+    old.write_text("{}")
+    run("ramka_source.py", "index", source, state)
+    assert not old.exists()

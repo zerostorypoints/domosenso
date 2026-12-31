@@ -52,7 +52,8 @@ holds only other folders (`2026/`, `07/` above) is no event and never shown by i
 
 With `photo_source` (0.65.0, SPEC-109) the photos stay in a folder outside `/config/www`, such as a NAS share mounted at
 `/media/photos`, and nothing is written there. `photo_dir` then holds only copies for the screen, at most 1920 pixels long and
-without EXIF, of the series on screen and the one before, in `@series/`.
+without EXIF, of the series on screen and the one before, in `@series/__pycache__/`. A backup leaves folders of that name out, so a
+copy that goes while it runs cannot make it fail; after a restore the next series makes the copies again.
 
 - **Mount the share with an account that may only read it.** Home Assistant's form for a network share has no read-only
   switch, and an administrator can delete files in the media browser.
@@ -82,7 +83,7 @@ trip`. So:
   events with the same caption.
 - Renaming a folder renames the event from the next index rebuild (below) on.
 - The whole path of a photo, `<folders>/<file>`, is held in a helper of 255 characters. A longer one
-  is shown through a short stand-in, a hard link (or a copy) at `@ramka-long/<hash>.jpg` in the photo
+  is shown through a short stand-in, a hard link (or a copy) at `@ramka-long/__pycache__/<hash>.jpg` in the photo
   folder, which the picker and the index make and the index removes once no photo needs it; the
   caption still names its real folders. A caption wider than the screen ends in "…".
 

@@ -35,3 +35,14 @@ Filters by date, camera or people; HEIC, raw files and videos.
 ## Tests
 
 `tests/test_ramka_shell.py` (`test_source_*`) and `tests/test_ramka_render.py` (`test_photo_source_*`).
+
+## Amendment 1 (2026-12-31): nothing that goes is in a backup's way
+
+A backup lists a folder and then opens each file; with `securetar` before 2026.12.0 (Core 2026.12.3, Supervisor up to 2026.12.4) one
+file that is gone by then ends the whole backup. No script can tell for sure that a backup runs: Core's backup manager has a
+state, but a backup the Supervisor starts by itself only calls the integrations' hooks. Both leave out `**/__pycache__/*`.
+
+- Every file the scripts remove or rename lies in a folder `__pycache__` beside its target, so the rename stays atomic: the copies
+  in `<photo_dir>/@series/__pycache__/`, the stand-ins of SPEC-057 in `<photo_dir>/@ramka-long/__pycache__/`, the unfinished
+  listing in `/config/__pycache__/`, and all temporary files.
+- A new file that a script will remove or rename goes there too; `test_*_takes_away_no_file_a_backup_packs` checks it.

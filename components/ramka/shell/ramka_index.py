@@ -19,7 +19,7 @@ from datetime import datetime
 
 from PIL import Image
 
-from ramka_pick import LONG_DIR, shown_path
+from ramka_pick import LONG_DIR, OLD_LONG_DIR, shown_path, temporary
 
 EXIF_DATE_TIME_ORIGINAL = 36867
 EXIF_DATE_TIME = 306
@@ -91,17 +91,17 @@ def taken(path):
 
 def prune_stand_ins(folder, used):
     """Remove the stand-ins no photo needs any more."""
-    long_dir = os.path.join(folder, LONG_DIR)
-    try:
-        names = os.listdir(long_dir)
-    except OSError:
-        return
-    for name in names:
-        if name.endswith(".jpg") and f"{LONG_DIR}/{name}" not in used:
-            try:
-                os.remove(os.path.join(long_dir, name))
-            except OSError:
-                pass
+    for long_dir in (LONG_DIR, OLD_LONG_DIR):
+        try:
+            names = os.listdir(os.path.join(folder, long_dir))
+        except OSError:
+            continue
+        for name in names:
+            if name.endswith(".jpg") and f"{long_dir}/{name}" not in used:
+                try:
+                    os.remove(os.path.join(folder, long_dir, name))
+                except OSError:
+                    pass
 
 
 def main(folder):
@@ -122,10 +122,11 @@ def main(folder):
                            "date": when, "width": size[0], "height": size[1], **info})
     prune_stand_ins(folder, {p["path"] for p in photos})
     index = {"generated": datetime.now().isoformat(timespec="seconds"), "count": len(photos), "photos": photos}
-    tmp = os.path.join(folder, "index.json.tmp")
+    path = os.path.join(folder, "index.json")
+    tmp = temporary(path)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, os.path.join(folder, "index.json"))
+    os.replace(tmp, path)
     # stderr: ramka_pick.py calls this and its stdout must stay pure JSON for the ambient loop.
     print(f"{len(photos)} photos in {len({p['event'] for p in photos})} events", file=sys.stderr)
 
