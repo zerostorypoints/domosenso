@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
+import subprocess
+from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -41,6 +42,28 @@ def describe(root):
     return row
 
 
+def _same_repository(root, rows):
+    """Only registered checkouts of one repository can share a home id."""
+    from agent_workspace import WorkspaceError, git
+
+    paths = {root.resolve() / row["directory"] for row in rows}
+    if any(row["status"] != "declared" for row in rows):
+        return False
+    try:
+        for path in paths:
+            marker = path / ".git"
+            if marker.is_symlink() or not marker.exists():
+                return False
+            listing = git(path, "worktree", "list", "--porcelain", "-z")
+            registered = {Path(field.removeprefix("worktree ")).resolve()
+                          for field in listing.split("\0") if field.startswith("worktree ")}
+            if not paths.issubset(registered):
+                return False
+    except (OSError, ValueError, WorkspaceError, subprocess.SubprocessError):
+        return False
+    return True
+
+
 def discover(root):
     homes = [
         describe(path)
@@ -50,10 +73,14 @@ def discover(root):
         and path.is_dir()
         and (path / HOME_FILE).is_file()
     ]
-    counts = Counter(row["id"] for row in homes if row["id"])
+    groups = defaultdict(list)
     for row in homes:
-        if counts[row["id"]] > 1:
-            row["status"] = "duplicate"
+        if row["id"]:
+            groups[row["id"]].append(row)
+    for rows in groups.values():
+        if len(rows) > 1 and not _same_repository(root, rows):
+            for row in rows:
+                row["status"] = "duplicate"
     return homes
 
 

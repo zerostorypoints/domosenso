@@ -102,6 +102,9 @@ uv run --project "$CATALOG" domosenso homes --root "$WORKSPACE" --json
 Only immediate, non-hidden directories with domosenso.yaml are inspected. Directory links
 are skipped. The checkout hint distinguishes a .git directory, a Git file (usually a linked
 worktree, possibly a submodule), and an exported directory. Confirm Git identity before use.
+When several checkouts share a home id, Git must list them as worktrees of one
+repository. Each stays visible so the agent can select the intended branch explicitly.
+Separate clones, exported copies and unverified checkouts still trigger a duplicate warning.
 The command neither connects to HA nor chooses a target. A declared project has an id and
 readable declaration and lock. A missing id or lock, an invalid file or duplicate id needs
 reconciliation. Check older checkouts and nested profiles separately. Do not initialize a
