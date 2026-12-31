@@ -193,3 +193,16 @@ test("weekly Climate applies fresh outages to cached rows when statistics fail",
   assert.deepEqual(x.map(r => r.t), [T-3*HOUR,T-HOUR]);
   assert.equal(x[0].breakAfter, true);
 });
+
+test("two interruptions in one hour stop the line at the first one", async () => {
+  const hour = T-2*HOUR, at = m => hour+m*60000;
+  const hass = { states:{}, callWS: async q => q.period
+    ? { x:[3,2,1].map(n => ({start:T-n*HOUR, mean:20})) }
+    : { x:[5,10,20,25].map((m,i) => ({s:i%2 ? "20" : "unknown", lu:at(m)/1000})) } };
+  for (const scope of [{starts:{}}, {climate:true, days:7}]) {
+    const {x} = await hourly(hass, ["x"], T, scope);
+    assert.equal(x[1].plotAt, at(5));
+    assert.equal(x[1].breakAfter, true);
+    assert.equal(hourPoints(x, null, T)[2][2], true);
+  }
+});

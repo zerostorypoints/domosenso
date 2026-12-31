@@ -82,7 +82,8 @@ function markGaps(rows, gaps, now) {
     // Paired Climate plots bucket starts, while sparks use midpoints.
     for (const r of rows) {
       const middle = r.t + HOUR / 2;
-      if (r.t < from && middle > from) r.plotAt = from;
+      // A second interruption in the same bucket must not extend the line across the first.
+      if (r.t < from && middle > from) r.plotAt = Math.min(r.plotAt ?? from, from);
       else if (r.t >= from && r.t < end) r.plotAt = end;
     }
   }
