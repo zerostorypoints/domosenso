@@ -127,7 +127,7 @@ def test_refuse_primary_bad_input_and_external_link_before_writes(fresh, capsys)
     assert not (fresh / "domosenso.yaml").exists()
 
 
-def test_primary_and_linked_home_are_visible_but_another_clone_conflicts(fresh, tmp_path, capsys):
+def test_primary_and_linked_home_are_visible_but_another_clone_conflicts(fresh, tmp_path, capsys, monkeypatch):
     setup(capsys, fresh)
     git(fresh, "add", ".")
     git(fresh, "commit", "-m", "Home")
@@ -140,6 +140,9 @@ def test_primary_and_linked_home_are_visible_but_another_clone_conflicts(fresh, 
     report = cli(capsys, "--home", tmp_path, "start", fail=True)
     assert "duplicate home IDs" in report["reason"]
     assert [row["status"] for row in report["projects"]] == ["duplicate"] * 3
+    monkeypatch.setenv("GIT_COMMON_DIR", str(tmp_path / "primary" / ".git"))
+    homes = cli(capsys, "homes", "--root", tmp_path)["homes"]
+    assert [row["status"] for row in homes] == ["duplicate"] * 3
 
 
 def test_registered_worktree_with_another_checkouts_git_pointer_conflicts(fresh, tmp_path, capsys):

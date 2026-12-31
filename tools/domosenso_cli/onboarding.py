@@ -58,16 +58,16 @@ def _same_repository(root, rows):
             # A stale registration can survive a checkout being replaced by a copy.
             # Verify Git's return pointer, including relative worktree paths.
             own = Path(git(path, "rev-parse", "--absolute-git-dir")).resolve()
+            common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
             if marker.is_file():
                 backlink = own / "gitdir"
                 if not backlink.is_file() or backlink.is_symlink() or backlink.stat().st_size > 8192:
                     return False
                 if (own / backlink.read_text().rstrip("\n")).resolve() != marker:
                     return False
-            elif own != marker:
-                return False
-            common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
-            if marker.is_file() and own.parent != common / "worktrees":
+                if own.parent != common / "worktrees":
+                    return False
+            elif own != marker or own != common:
                 return False
             repositories.add(common)
     except (OSError, ValueError, RuntimeError, WorkspaceError, subprocess.SubprocessError):
