@@ -550,3 +550,23 @@ test("two Climate screens step and report their own room", () => {
   assert.equal(b.handle.view(),0);
   assert.equal(b.host.querySelector(".asc").dataset.view,"overview");
 });
+
+test("a 44-minute Recorder gap splits both stroke and fill in Air and Climate tiles", async () => {
+  const hass = statsHass();
+  const base = hass.callWS;
+  const lost = new Date(2026, 11, 6, 17, 47).getTime() / 1000;
+  hass.callWS = q => q.entity_ids ? Object.fromEntries(q.entity_ids.map(id => [id, [
+    {s:"unknown", lu:lost}, {s:"20", lu:lost + 44*60},
+  ]])) : base(q);
+  for (const [screen, selector] of [["air", ".asa-main"], ["air", ".asa-read"], ["climate", ".asc-room"]]) {
+    const { host } = mountScreen("ambient-" + screen, ctxOf(hass, { config: ONE }));
+    await ticks();
+    const svg = host.querySelector(selector + " svg.crv");
+    for (const cls of ["ln", "ar"]) {
+      const d = svg.querySelector("." + cls).getAttribute("d");
+      assert.equal(d.match(/M/g).length, 2, selector + " " + cls);
+      if (cls === "ar") assert.equal(d.match(/Z/g).length, 2);
+    }
+    for (const patch of svg.querySelectorAll(".ex")) assert.equal(patch.getAttribute("d").match(/M/g).length, 1);
+  }
+});

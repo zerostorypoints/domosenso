@@ -8,8 +8,8 @@
 import { formatDate } from "../../lib/i18n.js";
 import { band, COMFORT } from "../../lib/climate-widgets.js";
 import { attach, esc, header, value, numberOf, onResize, roomName } from "./base.js";
-import { el, fade, path, range, size, spark } from "./chart.js";
-import { hourly, meanLine, HOUR } from "./history.js";
+import { el, fade, timeCurve, range, size, spark } from "./chart.js";
+import { hourly, meanRows, hourPoints, HOUR } from "./history.js";
 import { watchForecast, tomorrowHigh } from "./forecast.js";
 
 const CSS = `
@@ -79,7 +79,7 @@ export function mount(host, ctx, opts = {}) {
   function draw() {
     if (!near) {
       svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_inside"));
-      spark(svg, line, "var(--s1)");
+      spark(svg, line.map(p => p[1]), "var(--s1)", { points: line });
       return;
     }
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_room", { room: room ? roomName(room) : "" }));
@@ -92,20 +92,20 @@ export function mount(host, ctx, opts = {}) {
     svg.replaceChildren();
     const [W, H] = size(svg);
     if (!W || line.length < 2) return;
-    const out = opts.outside ? (rows?.[opts.outside] ?? []).map((r) => r.mean) : [];
+    const out = opts.outside ? hourPoints(rows?.[opts.outside], null, now().getTime()) : [];
     const X0 = 34, X1 = W, Y0 = 6, Y1 = out.length > 1 ? Math.round(H * 0.62) : H - 22, O0 = Y1 + 22, O1 = H - 22;
-    const [lo, hi] = range(line, 0.12, 1);
+    const [lo, hi] = range(line.map(p => p[1]), 0.12, 1);
     const Y = (v) => Y1 - ((Y1 - Y0) * (v - lo)) / (hi - lo);
     for (const f of [0.25, 0.75]) {
       const t = Math.round((lo + (hi - lo) * f) * 2) / 2;
       svg.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "grid" }), el("text", { x: 0, y: Y(t) + 4 }, `${value(t, 1)}°`));
     }
-    const d = path(line, X0, X1, Y0, Y1, lo, hi);
-    svg.append(el("path", { d: `${d} L${X1} ${Y1} L${X0} ${Y1}Z`, fill: fade(svg, "var(--s1)") }), el("path", { d, class: "ln", stroke: "var(--s1)" }));
+    const { d, area } = timeCurve(line, X0, X1, Y0, Y1, lo, hi);
+    svg.append(el("path", { d: area, fill: fade(svg, "var(--s1)") }), el("path", { d, class: "ln", stroke: "var(--s1)" }));
     if (out.length > 1) {
-      const [olo, ohi] = range(out, 0.1, 4);
+      const [olo, ohi] = range(out.map(p => p[1]), 0.1, 4);
       svg.append(el("text", { x: 0, y: O0 + 10 }, ctx.t("ng.ambient.outside")),
-        el("path", { d: path(out, X0, X1, O0, O1, olo, ohi), class: "ln", stroke: "var(--out)", "stroke-width": 1.8, opacity: 0.9 }));
+        el("path", { d: timeCurve(out, X0, X1, O0, O1, olo, ohi).d, class: "ln", stroke: "var(--out)", "stroke-width": 1.8, opacity: 0.9 }));
     }
     const end = now().getTime();
     for (let i = 0; i <= 4; i++) {
@@ -117,8 +117,8 @@ export function mount(host, ctx, opts = {}) {
 
   // The line: the hourly means, then the value now.
   function lineOf(v) {
-    const means = rows ? (near ? (rows[ids[0]] ?? []).map((r) => r.mean) : meanLine(rows, ids)) : [];
-    return v == null ? means : [...means, v];
+    const means = rows ? (near ? rows[ids[0]] : meanRows(rows, ids)) : [];
+    return hourPoints(means, v, now().getTime());
   }
 
   function today(v) {
@@ -154,7 +154,7 @@ export function mount(host, ctx, opts = {}) {
     draw();
     // The statistics, at most every 5 minutes (history.js keeps the answer); drawn when they arrive.
     const statIds = [...ids, ...(near && opts.outside ? [opts.outside] : [])];
-    const ask = hourly(ctx.hass, statIds, now().getTime());
+    const ask = hourly(ctx.hass, statIds, now().getTime(), { climate: true });
     if (ask !== asked) {
       asked = ask;
       ask.then((r) => {

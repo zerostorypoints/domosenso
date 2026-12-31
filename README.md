@@ -106,6 +106,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **climate-air** — temperature and humidity per room (Tapo sensors); CO₂, fine dust, VOC and NOx (Ruuvi Air). Tested in 1 home.
 - **bermuda-presence** — which room each phone, tablet and watch is in, from Bluetooth through ESPHome proxies and Bermuda. Tested in 1 home.
 - **ble-reception** — rolling Bluetooth receiver statistics for selected watches on the floor plan.
+- **tuya-lan** — receive temperature and humidity from compatible sleeping Tuya Wi-Fi sensors over the local network.
 - **plants** — soil moisture, conductivity, light and temperature of houseplants (Mi Flora). Tested in 1 home.
 - **awnings** — Somfy RTS awnings through an ESPSomfy-RTS radio node, with the wind sensor. Tested in 1 home.
 - **gate-remote** — a garage door or gate opened from Home Assistant by sending its own handset's fixed code from an ESP32 and a CC1101 transceiver. Tested in 1 home.

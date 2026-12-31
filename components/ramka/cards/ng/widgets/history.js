@@ -1,6 +1,6 @@
-// The last 24 hours of some sensors as the Recorder's hourly statistics (mean, min, max), one
-// call for all of them, kept for five minutes: every widget that asks for the same sensors within
-// that time gets the same answer, and an Ambient screen asks the database at most every 5 min.
+// Hourly statistics and availability transitions are batched by visible source set.
+import { historyRowsOf } from "../../lib/air-trend-data.js";
+
 export const HOUR = 3600 * 1000;
 export const MAX_AGE = 5 * 60 * 1000;
 // After a failed read the same sensors are asked again only after this, so a flapping
@@ -14,8 +14,37 @@ export function sessionCache(store, hass, now) {
   const user = hass.user?.id;
   if (store.get(owner)?.user !== user || !store.has(owner)) store.set(owner, { user, entries: new Map() });
   const { entries } = store.get(owner);
-  for (const [key, value] of entries) if (now - value.at >= MAX_AGE) entries.delete(key);
+  for (const [key, value] of entries) if (now - value.at >= (value.keep ?? MAX_AGE)) entries.delete(key);
   return entries;
+}
+
+// Keep one previous answer across a refresh, never across users or source/range changes.
+// A failed retry must not extend the lifetime of the last good sample indefinitely.
+export function cachedRead(store, hass, now, key, empty, read, onFallback) {
+  const cache = sessionCache(store, hass, now);
+  const hit = cache.get(key);
+  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
+  const entry = { at: now, keep: 2 * MAX_AGE };
+  entry.promise = (async () => {
+    try {
+      entry.value = await read(entry);
+      if (!entry.incomplete) {
+        entry.saved = now;
+        return entry.value;
+      }
+    } catch {
+      // A transport failure and a partial reply both need a short retry.
+    }
+    entry.failed = true;
+    if (now - hit?.saved < 2 * MAX_AGE) {
+      entry.saved = hit.saved;
+      entry.value = hit.value;
+      if (onFallback) return onFallback(hit.value);
+    }
+    return entry.value ?? empty;
+  })();
+  cache.set(key, entry);
+  return entry.promise;
 }
 
 const EMPTY_ROWS = Promise.resolve({});
@@ -25,12 +54,40 @@ export const clearHistory = () => { sessions = new WeakMap(); };
 const millis = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
 const numeric = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
-// Air sparks have no time axis. Only connect the last contiguous run.
-function contiguous(rows, now) {
-  if (!rows.length || now - rows.at(-1).t >= 2 * HOUR) return [];
-  let i = rows.length - 1;
-  while (i && rows[i].t - rows[i-1].t <= HOUR) i--;
-  return rows.slice(i);
+// Hourly means can exist on both sides of an outage within the same hour.
+// State transitions, unlike the means, survive a reload with their actual times.
+function interruptions(states, start, end) {
+  const gaps = [];
+  let from;
+  for (const { t, s } of states) {
+    if (t > end) break;
+    if (s === "unknown" || s === "unavailable") from ??= Math.max(t, start);
+    else if (from != null && numeric(s) != null) {
+      if (t >= from) gaps.push([from, t]);
+      from = null;
+    }
+  }
+  if (from != null) gaps.push([from, end]);
+  return gaps;
+}
+
+function markGaps(rows, gaps, now) {
+  for (const [from, to] of gaps) {
+    // Even a brief loss resets exposure. Only full hours after recovery count.
+    const end = to ?? now;
+    for (const row of rows) if (row.t < end || row.t === from) row.beforeGap = true;
+    if (end - from <= 60000) continue;
+    rows = rows.filter(r => r.t < from || r.t + HOUR > end);
+    const left = rows.findLast(r => r.t < from);
+    if (left) left.breakAfter = true;
+    // Paired Climate plots bucket starts, while sparks use midpoints.
+    for (const r of rows) {
+      const middle = r.t + HOUR / 2;
+      if (r.t < from && middle > from) r.plotAt = from;
+      else if (r.t >= from && r.t < end) r.plotAt = end;
+    }
+  }
+  return rows;
 }
 
 // Recorder may miss an hourly roll-up (e.g. during a restart) but retain almost
@@ -44,8 +101,10 @@ async function repairAirHours(hass, query, result, start, end) {
     if (!Array.isArray(rows) || !rows.length) continue;
     const known = new Set(rows.filter(r => numeric(r.mean) != null).map(r => millis(r.start)));
     const holes = new Set();
+    let recording = false;
     for (let t = start; t < end; t += HOUR) {
-      if (known.has(t - HOUR) && !known.has(t)) holes.add(t);
+      if (known.has(t)) recording = true;
+      else if (recording) holes.add(t);
     }
     if (!holes.size) continue;
     first = Math.min(first, ...holes);
@@ -72,16 +131,19 @@ async function repairAirHours(hass, query, result, start, end) {
   return merged;
 }
 
+// The last Air chart still shows known gaps, but cannot confirm uninterrupted high CO₂.
+function staleAirRows(series) {
+  return Object.fromEntries(Object.entries(series).map(([id, rows]) =>
+    [id, rows.map(row => ({ ...row, beforeGap: true }))]));
+}
+
 // {[id]: [{t, mean, min, max}]} in time order; an empty object when there is no callWS.
-export function hourly(hass, ids, now = Date.now(), scope = {}) {
+export function hourly(hass, ids, now = Date.now(), scope = {}, store = sessions) {
   ids = [...new Set(ids.filter(Boolean))].sort();
   if (!ids.length || typeof hass?.callWS !== "function") return EMPTY_ROWS;
-  const cache = sessionCache(sessions, hass, now);
   const key = JSON.stringify([ids, scope]);
-  const hit = cache.get(key);
-  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
   const end = now;
-  const start = Math.floor((now - 24 * HOUR) / HOUR) * HOUR;
+  const start = scope.days ? now - scope.days * 24 * HOUR : Math.floor(now / HOUR) * HOUR - 24 * HOUR;
   const query = {
     type: "recorder/statistics_during_period",
     start_time: new Date(start).toISOString(),
@@ -90,39 +152,65 @@ export function hourly(hass, ids, now = Date.now(), scope = {}) {
     period: "hour",
     types: ["mean", "min", "max"],
   };
-  const promise = Promise.resolve(hass.callWS(query)).then(result =>
-    scope.starts ? repairAirHours(hass, query, result, start, Math.floor(now / HOUR) * HOUR)
-      .catch(() => result) : result
-  ).then((result) => Object.fromEntries(ids.map((id) => {
-    const rows = (Array.isArray(result?.[id]) ? result[id] : [])
-      .map((r) => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max),
-        ...(r.beforeGap ? { beforeGap: true } : {}) }))
-      .filter((r) => Number.isFinite(r.t) && r.mean != null && r.t >= (scope.starts?.[id] ?? scope.fromMs ?? 0))
-      .sort((a, b) => a.t - b.t);
-    // Hourly means straddling an outage cannot prove a continuous run.
-    const gap = scope.gaps?.[id]?.at(-1);
-    const cutoff = scope.sparkBreaks ? scope.sparkBreaks[id] : gap;
-    const run = cutoff == null ? rows : rows.filter(r => r.t > cutoff);
-    // Keep chart points separate from the evidence for "high for N hours".
-    if (gap != null) for (const r of run) if (r.t <= gap) r.beforeGap = true;
-    return [id, scope.starts ? contiguous(run, now) : rows];
-  })))
-    .catch(() => {
-      entry.failed = true;   // asked again after FAIL_AGE, not with the next update
-      return {};
-    });
-  const entry = { at: now, promise, failed: false };
-  cache.set(key, entry);
-  return promise;
+  const air = !!scope.starts;
+  return cachedRead(store, hass, now, key, {}, async entry => {
+    // Bound the detailed read even on Climate's week view. The optional
+    // reads must never wipe a previously known break when just one fails.
+    const [stats, states] = await Promise.all([
+      hass.callWS(query),
+      air || (scope.climate && hass.states)
+        ? historyRowsOf(hass, ids, end - 24 * HOUR, end).catch(() => { entry.incomplete = true; return {}; })
+        : {},
+    ]);
+    const result = air
+      ? await repairAirHours(hass, query, stats, start, Math.floor(now / HOUR) * HOUR)
+        .catch(() => { entry.incomplete = true; return stats; })
+      : stats;
+    return Object.fromEntries(ids.map(id => {
+      const since = Math.max(start, scope.starts?.[id] ?? scope.fromMs ?? 0);
+      const rows = (Array.isArray(result?.[id]) ? result[id] : [])
+        .map(r => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max),
+          ...(r.beforeGap ? { beforeGap: true } : {}) }))
+        .filter(r => r.t >= since && r.t <= now && r.mean != null)
+        .sort((a, b) => a.t - b.t);
+      const observed = scope.outages?.[id] ?? (scope.gaps?.[id] ?? []).map(t => [t, t]);
+      const history = states[id] ?? [];
+      const gaps = interruptions(history, since, now);
+      for (const [from, to] of observed) {
+        // A later visit can confirm recovery long after the first recorded reading.
+        const back = to == null ? null : history.find(p => p.t > from && p.t < to && numeric(p.s) != null);
+        gaps.push([from, back?.t ?? to]);
+      }
+      if (air && entry.incomplete) for (const row of rows) row.beforeGap = true;
+      return [id, markGaps(rows, gaps, now)];
+    }));
+  }, air ? staleAirRows : undefined);
+}
+
+// Keep the timestamps until the last drawing step. A live reading cannot close
+// a missing completed hour or reconnect the two sides of an observed loss.
+export function hourPoints(rows = [], live, now) {
+  const points = rows.map(r => [r.plotAt ?? r.t + Math.min(HOUR, now - r.t) / 2, r.mean]);
+  if (live != null) points.push([now, live]);
+  for (let i = 1; i < points.length; i++) {
+    const prev = rows[i-1];
+    if (prev.breakAfter || (rows[i] ? rows[i].t - prev.t > HOUR : now - prev.t >= 2 * HOUR))
+      points[i].push(true);
+  }
+  return points;
 }
 
 // Several sensors' hourly means averaged hour by hour (a room without a reading that hour is left out).
-export function meanLine(rows, ids) {
+export function meanRows(rows, ids) {
   const byHour = new Map();
   for (const id of ids) for (const r of rows[id] ?? []) {
     const b = byHour.get(r.t) ?? [];
-    b.push(r.mean);
+    b.push(r);
     byHour.set(r.t, b);
   }
-  return [...byHour.entries()].sort((a, b) => a[0] - b[0]).map(([, vs]) => vs.reduce((s, v) => s + v, 0) / vs.length);
+  return [...byHour.entries()].sort((a, b) => a[0] - b[0]).map(([t, group]) => ({
+    t, mean: group.reduce((s, r) => s + r.mean, 0) / group.length,
+    breakAfter: group.every(r => r.breakAfter),
+    plotAt: group.length === 1 ? group[0].plotAt : undefined,
+  }));
 }

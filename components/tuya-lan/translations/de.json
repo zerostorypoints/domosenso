@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Temperatur und Luftfeuchtigkeit von kompatiblen Tuya-WLAN-Sensoren lokal empfangen.",
+    "assistant": {
+      "explain": {
+        "title": "Lokale Tuya-Sensoren",
+        "description": "Der Empfänger zeigt Temperatur und Luftfeuchtigkeit der letzten vollständigen Messung über WLAN. Nach Ablauf der Frist sind beide Werte nicht verfügbar.",
+        "examples": [
+          "Wann läuft eine Tuya-Messung ab?"
+        ]
+      }
+    }
+  }
+}

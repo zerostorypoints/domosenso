@@ -9,8 +9,8 @@
 // every 5 minutes, shared with the rooms list); the switch slices it, the value now ends each line.
 import { formatDate, weekdayShort } from "../../lib/i18n.js";
 import { attach, esc, header, value, numberOf, onResize } from "./base.js";
-import { el, range, size } from "./chart.js";
-import { HOUR } from "./history.js";
+import { el, range, size, pathsOf } from "./chart.js";
+import { HOUR, hourPoints } from "./history.js";
 import { weekly, seriesIds } from "./climate-data.js";
 
 const CSS = `
@@ -34,27 +34,10 @@ export function ticks(lo, hi, n = 3) {
 // How many ticks a band of `px` height holds: a label every 24 px at the closest, three at most.
 export const tickCount = (px) => Math.max(1, Math.min(3, Math.floor(px / 24) - 1));
 
-// A smooth curve through [x, y] points (Catmull-Rom as chart.js's path); a gap of more than
-// `gap` px between two points starts a new piece, so a sensor that was away draws no false line.
+// Keep the scale of the whole chart, including hours with no reading.
 export function curve(pts, gap = Infinity) {
-  const f = (v) => v.toFixed(1);
-  const pieces = [];
-  let piece = [];
-  for (const p of pts) {
-    if (piece.length && p[0] - piece[piece.length - 1][0] > gap) { pieces.push(piece); piece = []; }
-    piece.push(p);
-  }
-  if (piece.length) pieces.push(piece);
-  return pieces.filter((ps) => ps.length > 1).map((ps) => {
-    let d = `M${f(ps[0][0])} ${f(ps[0][1])}`;
-    for (let i = 1; i < ps.length; i++) {
-      const [p0, p1, p2, p3] = [ps[i - 2] || ps[i - 1], ps[i - 1], ps[i], ps[i + 1] || ps[i]];
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-      d += ` C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(p2[0])} ${f(p2[1])}`;
-    }
-    return d;
-  }).join(" ");
+  const points = pts.map(([x, y, split], i) => [x, y, split || (i && x - pts[i-1][0] > gap)]);
+  return pathsOf(points, pts, 0).d;
 }
 
 export const spanHours = (ctx) => (ctx.route?.sub === "week" ? 168 : 24);
@@ -76,9 +59,8 @@ export function mount(host, ctx, opts = {}) {
 
   // A series' points since `start`: each hour's mean at the middle of its hour, then the value now.
   function points(id, start, end) {
-    const pts = (rows?.[id] ?? []).filter((r) => r.t + HOUR > start).map((r) => [Math.max(start, r.t + HOUR / 2), r.mean]);
-    const v = numberOf(ctx.state(id));
-    return v == null ? pts : [...pts, [end, v]];
+    const hours = (rows?.[id] ?? []).filter(r => r.t + HOUR > start);
+    return hourPoints(hours, numberOf(ctx.state(id)), end).map(([t, v, split]) => [Math.max(start, t), v, split]);
   }
 
   function draw() {
@@ -93,7 +75,6 @@ export function mount(host, ctx, opts = {}) {
     const hasOut = out.length > 1;
     const X0 = 34, X1 = W - 8, Y0 = 8, Y1 = hasOut ? Math.round((H - 26) * 0.64) : H - 26, O0 = Y1 + 26, O1 = H - 26;
     const X = (t) => X0 + ((X1 - X0) * (t - start)) / (end - start);
-    const gap = ((X1 - X0) * 3 * HOUR) / (end - start);   // more than three hours without a value
 
     const all = inside.flatMap((s) => s.pts.map((p) => p[1]));
     if (all.length) {
@@ -101,7 +82,7 @@ export function mount(host, ctx, opts = {}) {
       const Y = (v) => Y1 - ((Y1 - Y0) * (v - lo)) / (hi - lo);
       const { step, ticks: ts } = ticks(lo, hi, tickCount(Y1 - Y0));
       for (const t of ts) svg.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "grid" }), el("text", { x: 0, y: Y(t) + 4 }, `${value(t, step < 1 ? 1 : 0)}°`));
-      inside.forEach((s) => { s.d = curve(s.pts.map(([t, v]) => [X(t), Y(v)]), gap); });
+      inside.forEach((s) => { s.d = curve(s.pts.map(([t, v, split]) => [X(t), Y(v), split])); });
     }
     let od = "";
     if (hasOut) {
@@ -110,7 +91,7 @@ export function mount(host, ctx, opts = {}) {
       const { step, ticks: ts } = ticks(olo, ohi, tickCount(O1 - O0));
       for (const t of ts) svg.append(el("line", { x1: X0, x2: X1, y1: OY(t), y2: OY(t), class: "grid" }), el("text", { x: 0, y: OY(t) + 4 }, `${value(t, step < 1 ? 1 : 0)}°`));
       svg.append(el("text", { x: X0, y: O0 - 8, class: "ol" }, ctx.t("ng.climate.outside")));
-      od = curve(out.map(([t, v]) => [X(t), OY(v)]), gap);
+      od = curve(out.map(([t, v, split]) => [X(t), OY(v), split]));
     }
     axis(H, start, end, X, Y0, hasOut ? O1 : Y1);
     if (od) {

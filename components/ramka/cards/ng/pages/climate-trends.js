@@ -1,7 +1,10 @@
 // Optional paired indoor readings for Ambient and the Dashboard. Weather stays on its own page.
 import { esc, numberOf, roomName } from "../widgets/base.js";
 import { climateRooms, DAY } from "../widgets/climate-data.js";
-import { sessionCache, HOUR, FAIL_AGE } from "../widgets/history.js";
+import { cachedRead, HOUR, hourly, sessionOf } from "../widgets/history.js";
+
+import { drawBands } from "../widgets/contact-bands.js";
+import { eventsOf } from "../../lib/air-trend-data.js";
 
 const periods = { day: 1, week: 7, month: 30 };
 const ranges = { 1: "ng.status.ranges.24h", 7: "ng.status.ranges.7d", 30: "ng.status.ranges.30d" };
@@ -17,20 +20,17 @@ export function samples(rows, from, to) {
 }
 
 function history(hass, ids, days, now) {
-  const cache = sessionCache(sessions, hass, now);
+  if (days > 1) return hourly(hass, ids, now, { climate: true, days }, sessions);
   const key = [days, ...ids].join(",");
-  const hit = cache.get(key);
-  if (hit && (!hit.failed || now - hit.at < FAIL_AGE)) return hit.promise;
   const from = now - days * DAY;
-  const entry = { at: now };
-  entry.promise = Promise.resolve().then(() => hass.callWS({
-    type: "recorder/statistics_during_period", statistic_ids: ids,
-    start_time: new Date(from).toISOString(), end_time: new Date(now).toISOString(),
-    period: days === 1 ? "5minute" : "hour", types: ["mean", "min", "max"],
-  })).then(data => Object.fromEntries(ids.map(id => [id, samples(data?.[id], from, now)])))
-    .catch(() => { entry.failed = true; return {}; });
-  cache.set(key, entry);
-  return entry.promise;
+  return cachedRead(sessions, hass, now, key, {}, async () => {
+    const data = await hass.callWS({
+      type: "recorder/statistics_during_period", statistic_ids: ids,
+      start_time: new Date(from).toISOString(), end_time: new Date(now).toISOString(),
+      period: "5minute", types: ["mean", "min", "max"],
+    });
+    return Object.fromEntries(ids.map(id => [id, samples(data?.[id], from, now)]));
+  });
 }
 
 const CSS = `
@@ -41,6 +41,9 @@ const CSS = `
 .tr-room{font-size:min(3.1cqw,6cqh);font-weight:550;gap:1em}
 .tr-room b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-room span,.tr-axis{font-size:min(2.1cqw,4.1cqh);color:var(--muted);white-space:nowrap}
+.tr-event{color:var(--s1);font-size:var(--t-sub);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-event:empty{display:none}
+.tr-event:not(:empty)::before{content:"";display:inline-block;width:.7em;height:.7em;background:var(--s1);opacity:.65;border-radius:2px;margin-right:.4em}
 .tr-room button{background:var(--chip);color:var(--text);border:0;border-radius:50%;font:inherit;width:1.55em;height:1.55em}
 .tr-pair{display:flex;gap:1.8cqw;min-height:0;flex:1}
 .tr-tile,.tr-pressure{border-radius:var(--r-grid);background:var(--card-bg);box-shadow:var(--shadow-card)}
@@ -49,6 +52,10 @@ const CSS = `
 .tr-humidity{--ink:var(--out)}
 .tr-name{font-size:min(2.7cqw,5.6cqh);font-weight:500;justify-content:flex-start;gap:.45em}
 .tr-name svg{width:1em;height:1em;stroke:var(--ink);stroke-width:1.9;fill:none;stroke-linecap:round}
+@container (max-width: 1100px){
+ .tr-name:has(.tr-event:not(:empty)){gap:.3em}
+ .tr-name .tr-event{font-size:var(--t-cap);white-space:normal;text-align:right;line-height:1.15;overflow-wrap:anywhere}
+}
 .tr-reading{font-size:min(12cqw,22cqh);font-weight:260;line-height:1.15;letter-spacing:-.055em}
 .tr-reading small{font-size:.46em;letter-spacing:-.025em;vertical-align:top;display:inline-block;margin:.22em 0 0 .11em;color:var(--muted)}
 .tr-plot{min-height:0;flex:1;display:grid;place-items:center;position:relative;color:var(--muted);font-size:min(2cqw,4cqh)}
@@ -78,7 +85,7 @@ const icons = {
 };
 
 function tile(ctx, type) {
-  return `<div class="tr-tile tr-${type}"><div class="tr-name"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[type]}"/></svg>${esc(ctx.t(type === "temperature" ? "ng.climate.temperature" : "ng.climate.humidity"))}</div>
+  return `<div class="tr-tile tr-${type}"><div class="tr-name"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[type]}"/></svg>${esc(ctx.t(type === "temperature" ? "ng.climate.temperature" : "ng.climate.humidity"))}<span class="tr-event"></span></div>
     <div class="tr-reading"></div><div class="tr-plot"></div><div class="tr-axis"></div><div class="tr-range"></div></div>`;
 }
 
@@ -88,9 +95,10 @@ function plot(el, points, start, end, interval, missing) {
   const low = Math.min(...points.map(p => p.v)), high = Math.max(...points.map(p => p.v));
   const span = Math.max(high - low, 1);
   const segments = [];
-  for (const p of points) {
-    if (!segments.length || p.t - segments.at(-1).at(-1).t > interval * 2) segments.push([]);
-    segments.at(-1).push({ t: p.t, x: (1000 * (p.t - start) / (end - start)).toFixed(2),
+  for (const [i, p] of points.entries()) {
+    const prev = points[i-1];
+    if (!prev || prev.breakAfter || p.t - prev.t >= interval * 2) segments.push([]);
+    segments.at(-1).push({ x: (1000 * ((p.plotAt ?? p.t) - start) / (end - start)).toFixed(2),
       y: (50 - (p.v - (high + low) / 2) * 82 / span).toFixed(2) });
   }
   el.innerHTML = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
@@ -121,7 +129,7 @@ export function climateTrends(ambient) {
       host.append(root);
       const q = key => root.querySelector(key);
       const buttons = root.querySelectorAll("button");
-      let index = 0, pending, data = {}, alive = true, signature;
+      let index = 0, pending, data = {}, alive = true, signature, session;
       function draw() {
         const rooms = roomsOf(ctx);
         if (!rooms.length) return;
@@ -132,8 +140,10 @@ export function climateTrends(ambient) {
         const now = Date.now(), interval = days === 1 ? 300000 : HOUR;
         const ask = history(ctx.hass, ids, days, now);
         if (ask !== pending) {
-          if (signature !== [days, ...ids].join()) data = {};
-          signature = [days, ...ids].join();
+          const next = JSON.stringify([ctx.hass.user?.id, days, ids]);
+          if (session !== sessionOf(ctx.hass) || signature !== next) data = {};
+          session = sessionOf(ctx.hass);
+          signature = next;
           pending = ask;
           ask.then(rows => { if (alive && pending === ask) { data = rows; draw(); } });
         }
@@ -147,11 +157,19 @@ export function climateTrends(ambient) {
         for (const button of buttons) button.hidden = ambient || rooms.length < 2;
         for (const type of ["temperature","humidity","pressure"]) {
           const el = q(".tr-" + type), id = type === "pressure" ? pressure : room[type];
+          const legend = el.querySelector(".tr-event");
           el.hidden = !id;
-          if (!id) continue;
+          if (!id) {
+            el.querySelector(".tr-plot").replaceChildren();
+            if (legend) drawBands(null, legend, ctx);
+            continue;
+          }
           const state = ctx.state(id), v = numberOf(state);
           const unit = esc(state.attrs.unit_of_measurement ?? (type === "humidity" ? "%" : type === "temperature" ? "°" : ""));
-          const points = [...(data[id] ?? [])];
+          const rows = data[id] ?? [];
+          const points = days === 1 ? [...rows] : rows.map(r => ({
+            t: r.t, plotAt: r.plotAt, breakAfter: r.breakAfter, v: r.mean, lo: r.min ?? r.mean, hi: r.max ?? r.mean,
+          }));
           if (v != null) points.push({ t: now, v, lo: v, hi: v });
           plot(el.querySelector(".tr-plot"), points, start, now, interval, missing);
           const reading = v == null ? "—" : number.format(v);
@@ -159,6 +177,7 @@ export function climateTrends(ambient) {
             el.querySelector("strong").innerHTML = reading + " " + unit;
             continue;
           }
+          drawBands(el.querySelector(".tr-plot svg"), legend, ctx, ctx.config.climate.trend_events, id, start, now, days);
           el.querySelector(".tr-reading").innerHTML = reading + "<small>" + unit + "</small>";
           el.querySelector(".tr-axis").innerHTML = points.length > 1 ?
             `<span>${esc(date.format(start))}</span><span>${esc(ctx.t("ng.climate.now"))}</span>` : "";
@@ -178,7 +197,8 @@ export function climateTrends(ambient) {
       draw();
       return { step, view: () => index, update(c) { ctx = c; draw(); },
         get entities() {
-          return [...roomsOf(ctx).flatMap(r => [r.temperature, r.humidity]),
+          const ids = roomsOf(ctx).flatMap(r => [r.temperature, r.humidity]).filter(Boolean);
+          return [...ids, ...ids.flatMap(id => eventsOf(ctx.config.climate.trend_events, id)?.sources ?? []),
             ctx.config.climate?.pressure, ctx.config.climate?.widgets?.entity].filter(Boolean);
         },
         destroy() { alive = false; root.remove(); } };

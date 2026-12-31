@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.85.0 (unreleased) · The last 24 hours behind a device's words (SPEC-101)
+## 0.85.0 (2026-12-31) · The last 24 hours behind a device's words (SPEC-101)
 
 Nothing to do. A large tile of Appliances, on the page and in Ambient, has a quiet wave at its foot: when the device ran in the last 24 hours, about how long, and how much it drew beside its other runs.
 

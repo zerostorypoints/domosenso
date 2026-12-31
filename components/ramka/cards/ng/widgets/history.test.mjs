@@ -1,6 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { hourly, clearHistory, MAX_AGE, FAIL_AGE, HOUR } from "./history.js";
+import { highSince } from "./air-data.js";
+import { hourly, hourPoints, clearHistory, MAX_AGE, FAIL_AGE, HOUR } from "./history.js";
 
 beforeEach(() => clearHistory());
 const T = Date.UTC(2026, 11, 6, 20);
@@ -46,7 +47,8 @@ test("empty or disconnected history cannot trigger a new Ambient update forever"
 test("Air sparks cannot bridge missing hours", async () => {
   const hass = {callWS:async () => ({ x:[{start:T-4*HOUR,mean:1300}, {start:T-HOUR,mean:1300}] })};
   const {x} = await hourly(hass,["x"],T,{starts:{}});
-  assert.deepEqual(x,[{t:T-HOUR,mean:1300,min:null,max:null}]);
+  assert.deepEqual(x.map(r => r.t), [T-4*HOUR, T-HOUR]);
+  assert.equal(hourPoints(x, 1300, T)[1][2], true);
 });
 
 test("Air can draw a missing last or internal hour from five-minute samples without asserting continuity", async () => {
@@ -63,8 +65,8 @@ test("Air can draw a missing last or internal hour from five-minute samples with
   assert.deepEqual(y.map(r=>r.mean),[8,5,7]);
   assert.deepEqual(x[1],{t:T-HOUR, mean:5, min:-1, max:11, beforeGap:true});
   await hourly(hass,["y","x"],T+1000,scope);
-  assert.deepEqual(calls.map(q=>q.period),["hour","5minute"]);
-  assert.equal(Date.parse(calls[1].end_time),T);
+  assert.deepEqual(calls.map(q=>q.period ?? q.type),["hour","history/history_during_period","5minute"]);
+  assert.equal(Date.parse(calls.at(-1).end_time),T);
 });
 
 test("Sparse, repeated, rebound and failed samples cannot hide a real break", async () => {
@@ -76,8 +78,79 @@ test("Sparse, repeated, rebound and failed samples cannot hide a real break", as
       return { x:[...partial,...partial], z:Array.from({length:12},(_,i)=>({start:T-HOUR+i*MAX_AGE,mean:i})) };
     }};
     const {x,y,z} = await hourly(hass,["x","y","z"],T,{starts:{z:T-5000}});
-    assert.deepEqual(x,[]);
+    assert.deepEqual(x.map(r => r.mean), [7]);
+    assert.equal(hourPoints(x, 8, T).at(-1)[2], true, "no line to live across the missing hour");
     assert.equal(y.length,1);
     assert.deepEqual(z,[]);
   }
 });
+
+test("after reload Recorder outages break even complete hourly means, in one batch", async () => {
+  const calls = [];
+  const hours = [4,3,2,1].map(n => ({ start:T-n*HOUR, mean:1500 }));
+  const lost = T-2*HOUR, back = lost+44*60000;
+  const hass = { callWS: async q => {
+    calls.push(q);
+    if (q.period === "hour") return { x:hours, y:hours };
+    return { x:[{s:"1500",lu:(lost-HOUR)/1000}, {s:"unavailable",lu:lost/1000}, {s:"1500",lu:back/1000}] };
+  }};
+  const scope = { starts:{} };
+  const {x,y} = await hourly(hass, ["x","y"], T, scope);
+  assert.deepEqual(x.map(r => r.mean), [1500,1500,1500,1500]);
+  assert.equal(x[1].breakAfter, true);
+  assert.equal(x[2].beforeGap, true);
+  assert.ok(!x[3].beforeGap && !y.some(r => r.beforeGap || r.breakAfter));
+  await hourly(hass, ["y","x"], T+1, scope);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].entity_ids, ["x","y"]);
+});
+
+test("a failed refresh retains only this session and scope, and retries after 30 seconds", async () => {
+  let calls = 0, fail = false;
+  const hass = { connection:{}, callWS: async () => {
+    calls++;
+    if (fail) throw Error("offline");
+    return { x:[{start:T-HOUR, mean:calls}] };
+  }};
+  const read = (at, h = hass, binding = "a") => hourly(h, ["x"], at, {binding});
+  const first = await read(T);
+  fail = true;
+  assert.deepEqual(await read(T+MAX_AGE), first);
+  assert.deepEqual(await read(T+MAX_AGE+FAIL_AGE-1), first);
+  assert.equal(calls, 2);
+  assert.deepEqual(await read(T+MAX_AGE, hass, "b"), {});
+  assert.deepEqual(await read(T+MAX_AGE, {...hass,connection:{}}), {});
+  fail = false;
+  assert.equal((await read(T+MAX_AGE+FAIL_AGE)).x[0].mean, 5);
+});
+
+for (const failure of ["history", "statistics", "both"]) {
+  test(`Air keeps the gap and readings but suspends high CO₂ duration on failure of ${failure}`, async () => {
+    let historyCalls = 0, statsCalls = 0;
+    const hass = { callWS: async q => {
+      if (q.period === "hour") {
+        if (++statsCalls === 2 && failure !== "history") throw Error("statistics offline");
+        return { x:[3,2,1].map(n => ({ start:T-n*HOUR, mean:1500+n })) };
+      }
+      if (++historyCalls === 2 && failure !== "statistics") throw Error("history offline");
+      return { x:[{state:"unknown",last_changed:new Date(T-2*HOUR).toISOString()},
+        {state:"1500",last_changed:new Date(T-HOUR).toISOString()}] };
+    }};
+    const read = now => hourly(hass, ["x"], now, {starts:{}});
+    const first = await read(T);
+    const points = [[T-2.5*HOUR,1503], [T-0.5*HOUR,1501,true]];
+    assert.deepEqual(hourPoints(first.x, null, T), points);
+    assert.equal(highSince(first.x, 1200), T-HOUR);
+
+    for (const at of [T+MAX_AGE, T+MAX_AGE+FAIL_AGE-1]) {
+      const {x} = await read(at);
+      assert.deepEqual(hourPoints(x, null, at), points);
+      assert.equal(highSince(x, 1200), null);
+      assert.equal(highSince(first.x, 1200), T-HOUR, "the previous result stays intact");
+    }
+    assert.deepEqual([historyCalls, statsCalls], [2,2]);
+    const recovered = await read(T+MAX_AGE+FAIL_AGE);
+    assert.equal(highSince(recovered.x, 1200), T-HOUR);
+    assert.deepEqual([historyCalls, statsCalls], [3,3]);
+  });
+}

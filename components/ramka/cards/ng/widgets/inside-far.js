@@ -6,8 +6,8 @@
 //
 //   opts: { rooms: [{id, name, temperature, humidity?}], showHumidity?: boolean, now?: () => Date }
 import { attach, esc, header, value, numberOf } from "./base.js";
-import { pathOf } from "./chart.js";
-import { hourly, meanLine } from "./history.js";
+import { pathsOf } from "./chart.js";
+import { hourly, meanRows } from "./history.js";
 import { tint, todayOf, curvePoints } from "./climate-tint.js";
 import { rangeText } from "./climate-data.js";
 
@@ -68,9 +68,7 @@ export function mount(host, ctx, opts = {}) {
     q(".hero").innerHTML = v == null ? "—" : `${esc(temperature)}<small>°</small>`;
     host.style.setProperty("--glow", tint(v, 0.26));
     // Today: the rooms' hourly means averaged, then the mean now.
-    const line = rows ? meanLine(rows, ids) : [];
-    const hours = rows ? [...new Set(ids.flatMap((id) => (rows[id] ?? []).map((r) => r.t)))].sort((a, b) => a - b) : [];
-    const day = todayOf(hours.map((t, i) => ({ t, mean: line[i] })), v, now());
+    const day = todayOf(rows ? meanRows(rows, ids) : [], v, now());
     const vals = day?.points.map((p) => p[1]) ?? [];
     q("[data-note]").textContent = vals.length > 1
       ? ctx.t("ng.ambient.range_today", { range: rangeText(ctx, Math.min(...vals), Math.max(...vals)) }) : "";
@@ -78,8 +76,8 @@ export function mount(host, ctx, opts = {}) {
     const stops = body.querySelectorAll("svg.crv stop");
     if (vals.length < 2) { ar.removeAttribute("d"); ln.removeAttribute("d"); return; }
     const lo = Math.min(...vals) - 0.5, hi = Math.max(...vals) + 0.3;
-    const d = pathOf(curvePoints(day.points, { x0: 0, x1: 100, y0: 6, y1: 37, lo, hi, h0: day.points[0][0], h1: day.points.at(-1)[0] }));
-    ar.setAttribute("d", `${d} L100 40 L0 40Z`);
+    const { d, area } = pathsOf(day.points, curvePoints(day.points, { x0: 0, x1: 100, y0: 6, y1: 37, lo, hi, h0: day.points[0][0], h1: day.points.at(-1)[0] }), 40);
+    ar.setAttribute("d", area);
     ln.setAttribute("d", d);
     ln.style.stroke = tint(v, 0.85);
     stops[0].style.stopColor = tint(v);
@@ -91,7 +89,7 @@ export function mount(host, ctx, opts = {}) {
     ctx = c;
     draw();
     // The statistics, at most every 5 minutes (history.js keeps the answer); drawn when they arrive.
-    const ask = hourly(ctx.hass, ids, now().getTime());
+    const ask = hourly(ctx.hass, ids, now().getTime(), { climate: true });
     if (ask !== asked) {
       asked = ask;
       ask.then((r) => { if (asked === ask) { rows = r; draw(); } });

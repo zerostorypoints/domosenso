@@ -1,0 +1,10 @@
+{
+  "domain": "domosenso_tuya_lan",
+  "name": "DomoSenso Tuya LAN",
+  "version": "0.1.0",
+  "documentation": "https://github.com/zerostorypoints/domosenso/tree/main/components/tuya-lan",
+  "codeowners": [],
+  "dependencies": ["sensor"],
+  "iot_class": "local_polling",
+  "requirements": ["tinytuya==1.22.0"]
+}

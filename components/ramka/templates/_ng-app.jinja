@@ -148,6 +148,7 @@
 [%- set climate = {'rooms': rooms_cfg, 'widgets': {'entity': 'sensor.' ~ p ~ '_climate_rooms', 'slots': 'input_number.' ~ p ~ '_climate_slots'}, 'thresholds': thresholds} -%]
 [%- if inputs.pressure is defined and inputs.pressure %][% set _ = climate.update({'pressure': inputs.pressure}) %][% endif -%]
 [%- if outside %][% set _ = climate.update({'outside': outside}) %][% endif -%]
+[%- if inputs.trend_events | default([]) %][% set _ = climate.update({'trend_events': inputs.trend_events}) %][% endif -%]
 [%- set _ = pages.update({'climate': climate}) -%]
 [%- endif -%]
 [#- air: per room the air card's score and tiles; policy each reading's two limits ({entity, default}), as
