@@ -661,9 +661,9 @@
     },
     {
       "id": "energy",
-      "version": "0.14.3",
-      "sourceTag": "energy/0.14.3",
-      "sourceCommit": "2f9d1fcaa93cf83b15c674e73c0371e6b0133dd7",
+      "version": "0.15.0",
+      "sourceTag": "energy/0.15.0",
+      "sourceCommit": "4a9998a4c3de850858adfddda51a8ab838c94a0e",
       "summary": "Which source feeds the home, what electricity costs and whether now is a good moment for a load",
       "requirements": [],
       "integrations": [
@@ -766,8 +766,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/2f9d1fcaa93cf83b15c674e73c0371e6b0133dd7/components/energy",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/2f9d1fcaa93cf83b15c674e73c0371e6b0133dd7/components/energy/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/4a9998a4c3de850858adfddda51a8ab838c94a0e/components/energy",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/4a9998a4c3de850858adfddda51a8ab838c94a0e/components/energy/UPGRADE.md"
     },
     {
       "id": "floorplan",
