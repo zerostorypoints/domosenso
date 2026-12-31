@@ -7,10 +7,12 @@ Newest first. Each entry says what changed and what a home that already runs the
 Nothing to do. A Home Assistant backup that packed the config folder while the Ramka changed its photos could fail as a whole:
 `Error adding .../www/ramka/@series/<name>.jpg.tmp to tarfile: [Errno 2] No such file or directory`.
 
-- What the photo scripts later remove or rename now lies in folders named `__pycache__`, the one name that Home Assistant's and
+- What the photo scripts later remove or rename now lies in folders named `__pycache__`, which Home Assistant's and
   the Supervisor's backup leave out at any depth: the copies for the screen in `<photo_dir>/@series/__pycache__/`, the stand-ins
-  for long paths in `<photo_dir>/@ramka-long/__pycache__/`, and every temporary file. What lay in the old places goes by itself
-  within the first two series.
+  for long paths in `<photo_dir>/@ramka-long/__pycache__/`, and every temporary file. The copies and stand-ins
+  in the old places go by themselves within the first two series; a backup that runs in just that moment can still fail once.
+- Without `photo_source`, a photo on screen whose path is longer than 255 characters can be missing after the update until the next series.
+- A `.tmp` file that a run cut short left in an old place stays there; it does no harm and can be deleted.
 - A backup therefore no longer holds the copies. After a restore the next series makes them again; until then, or while
   the NAS is off, the photos page has none. Your own photos under `photo_dir` are in the backup as before.
 - The error is also gone, for every program, with Supervisor 2026.12.5 or later, which passes over a file that has gone. Check that

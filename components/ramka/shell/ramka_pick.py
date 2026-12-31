@@ -61,7 +61,10 @@ def temporary(path):
     folder, name = os.path.split(path)
     if os.path.basename(folder) != UNPACKED:
         folder = os.path.join(folder, UNPACKED)
-    os.makedirs(folder, exist_ok=True)
+    try:
+        os.mkdir(folder)  # not makedirs: a photo_dir that is not there stays an error
+    except FileExistsError:
+        pass
     return os.path.join(folder, name + ".tmp")
 
 

@@ -647,7 +647,7 @@ def vanished(monkeypatch):
     monkeypatch.syspath_prepend(str(SHELL))
     import ramka_pick
     gone = []
-    for name in ("remove", "replace"):
+    for name in ("remove", "unlink", "replace", "rename"):
         real = getattr(ramka_pick.os, name)
 
         def spy(path, *args, _real=real):
@@ -684,11 +684,18 @@ def test_pick_takes_away_no_file_a_backup_packs(tmp_path, vanished):
     deep = _long(root)
     ramka_pick.main(str(root), 5)
     (deep / "a.jpg").unlink()
+    vanished.remove(deep / "a.jpg")  # the owner's doing
     ramka_index.main(str(root))
     names = {p.name for p in vanished}
     assert ".ramka_rotation.json.tmp" in names and "index.json.tmp" in names
     assert any(n.endswith(".jpg") for n in names) and any(n.endswith(".jpg.tmp") for n in names)
     assert _packed(vanished) == []
+
+
+def test_index_does_not_make_a_missing_photo_folder(tmp_path):
+    """A mistyped photo_dir is an error, not a new empty folder."""
+    result = subprocess.run([sys.executable, str(SHELL / "ramka_index.py"), str(tmp_path / "typo")], capture_output=True)
+    assert result.returncode != 0 and not (tmp_path / "typo").exists()
 
 
 def test_copies_of_an_earlier_version_go(tmp_path):

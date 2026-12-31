@@ -19,7 +19,7 @@ Ramka component; any home with its photos on a NAS has the same need.
   prints `{"photos", "pending"}`; the index automation repeats it until nothing is pending, at most 60 times, because a
   shell command ends after 60 seconds.
 - The list and the rotation are in `/config`, never in `www`: both name the family's folders and `/local/` needs no login.
-- A series is copied to `<photo_dir>/@series/`: at most 1920 pixels, upright, no EXIF, colour profile kept. The current and
+- A series is copied to `<photo_dir>/@series/` (since amendment 1 `@series/__pycache__/`): at most 1920 pixels, upright, no EXIF, colour profile kept. The current and
   the previous series stay. Files are deleted in that folder only.
 - Nothing is written to the source. An empty or missing source is one out of reach: the list and the last series stay.
 - A NAS that does not answer does not hold the screen: a pick gives up after 25 seconds and returns the last series, an
@@ -44,5 +44,5 @@ state, but a backup the Supervisor starts by itself only calls the integrations'
 
 - Every file the scripts remove or rename lies in a folder `__pycache__` beside its target, so the rename stays atomic: the copies
   in `<photo_dir>/@series/__pycache__/`, the stand-ins of SPEC-057 in `<photo_dir>/@ramka-long/__pycache__/`, the unfinished
-  listing in `/config/__pycache__/`, and all temporary files.
+  listing in `/config/__pycache__/`, and all temporary files. Only what an earlier version left is removed where it lies, once.
 - A new file that a script will remove or rename goes there too; `test_*_takes_away_no_file_a_backup_packs` checks it.
