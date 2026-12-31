@@ -53,6 +53,12 @@
     },
     "to": "nach {name}",
     "from": "von {name}",
-    "mix": "Gespeist aus"
+    "mix": "Gespeist aus",
+    "today": {
+      "name": "Heute",
+      "used": "Verbrauch heute",
+      "bought": "Energie vom Netz",
+      "solar": "Energie von der Sonne"
+    }
   }
 }

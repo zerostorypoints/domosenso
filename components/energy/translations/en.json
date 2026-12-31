@@ -203,6 +203,7 @@
       "sold": "Sold today",
       "cost": "Cost today",
       "total_grid": "Meter: bought / sold",
+      "produced": "Made by the panels today",
       "given": "Given today",
       "from_solar": "from the sun",
       "from_battery": "from the battery",

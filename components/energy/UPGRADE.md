@@ -1,5 +1,10 @@
 # energy: upgrade notes
 
+## 0.15.0
+
+Nothing to do. With `tariffs` there is `sensor.energy_bought_by_zone_today`: what was bought since midnight in each zone of the present tariff. On the day of the
+update, or of a change of tariff, its zones count from then. `custom:energy-meters-card` also says what the panels made today, beside the part of it that the green meter gave.
+
 ## 0.14.3
 
 `custom:energy-forecast-card` draws its bars again where the cards have no colour of their own, as in Ramka's look Editorial: there the bars, the lines under the days

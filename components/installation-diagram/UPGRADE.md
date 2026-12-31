@@ -1,6 +1,13 @@
 # installation-diagram: upgrade notes
 
-## 0.1.4 (unreleased)
+## 0.2.0
+
+`switches` gives a switch a place: its lines then share one changeover contact instead of a contact each. `today` shows the day's kWh and what was
+bought in each zone of the tariff (`sensor.energy_bought_by_zone_today` of energy 0.15.0) in a free place of the picture.
+
+The Legend button moved from the top right to the bottom right: look whether a block of yours stands there. On a phone it has its own row under the diagram.
+
+## 0.1.4
 
 Nothing to do.
 

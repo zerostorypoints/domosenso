@@ -75,6 +75,8 @@ function rowsOf(ctx, kind, today) {
     const cost = ctx.state(E("cost_today"));
     if (cost.there) add("cost", `${amount(ctx, numberOf(cost), 2)} ${moneyUnit(ctx, cost.attrs.unit_of_measurement)}`);
   } else {
+    // All the panels made: more than the green meter gives of it, as the battery and what hangs behind the inverter take theirs before it.
+    counter("produced", E("solar_today"));
     counter("given", E("green_given_today"));
     // The meter counts the energy, the inverter says what share was the battery's.
     const given = numberOf(ctx.state(E("green_given_today"))), all = today ? today.gave.solar + today.gave.battery : 0;
@@ -210,6 +212,6 @@ const content = {
 };
 
 define("energy-meters-card", {
-  reads: [METERS, GRID, GREEN, ...["solar_power", "battery_power", "bought_today", "sold_today", "cost_today", "green_given_today", "green_taken_today"].map(E)],
+  reads: [METERS, GRID, GREEN, ...["solar_power", "battery_power", "bought_today", "sold_today", "cost_today", "green_given_today", "green_taken_today", "solar_today"].map(E)],
   content, size: 8, description: "The grid's meter and the green one: which feeds the home, now and today",
 });
