@@ -43,6 +43,24 @@ lines:
 | `readings`, `level` | shown when the block is tapped; the battery's percentage, in words and as how far the block is filled |
 | `peak` | only on a block of the kind `solar` with `power`: the most the panels can give, in W, their rated power (Wp). The block says how much of it that is now, and is filled that far |
 
+**One switch, one contact.** Where one switch leads from a block to several others, such as panels switched between two inverters, give it a place:
+`switches: {pv: {at: [column, row]}}`, with the name its lines have under `switch`. One wire then leads to its common point, and its blade stands on the line in
+use, or between them with a `?` while nobody knows. It stands a row or more above the blocks it leads to, one to the left, one below and one to the right at most;
+its lines have `power` and no `via`.
+
+**The day.** `today` puts numbers since midnight in a free place, two columns wide and one row high; `at` is where a block at its left end would stand:
+
+```yaml
+today:
+  at: [0, 0]
+  used: sensor.energy_used_today          # each of the three may be left out
+  bought: sensor.energy_bought_today
+  solar: sensor.energy_solar_today
+  zones: {entity: sensor.energy_bought_by_zone_today, names: [{zone: dear, name: Day}, {zone: cheap, name: Night}]}     # an attribute `zones`, kWh by zone; energy with `tariffs`
+```
+
+The bar is what was bought, in the order of `names`: the first the strongest blue.
+
 **Signs.** Grid above zero buys. Battery, solar and inverter above zero give. Loads above zero use. A line is above zero
 from `from` to `to`. Turn a reading round with `factor: -1`. The sensors have a history, so get the signs right at first.
 
