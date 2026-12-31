@@ -73,6 +73,7 @@ calendars or floor plans. A real home lives in its own repository.
 | [remote-access](components/remote-access/component.yaml) | Home Assistant from anywhere through a Cloudflare Tunnel: no open port, a country allow-list |
 | [bermuda-presence](components/bermuda-presence/component.yaml) | Room-level presence of phones and tablets from BLE proxies and Bermuda |
 | [ble-reception](components/ble-reception/component.yaml) | Rolling receiver statistics for selected BLE watches |
+| [tuya-lan](components/tuya-lan/component.yaml) | Local temperature and humidity from compatible sleeping Tuya Wi-Fi sensors |
 | [calendar](components/calendar/component.yaml) | Calendar events from a CalDAV server |
 | [climate-air](components/climate-air/component.yaml) | Room temperature and humidity (Tapo), air quality (Ruuvi Air) |
 | [energy](components/energy/component.yaml) | Which source feeds the home, what electricity costs and when to start a load |

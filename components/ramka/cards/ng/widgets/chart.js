@@ -40,6 +40,28 @@ export function pathOf(pts) {
   return d;
 }
 
+// A point marked [time, value, true] begins a new stretch. Close each fill
+// against its own endpoints so neither the spline nor its shading spans a gap.
+export function pathsOf(points, xy, bottom) {
+  const runs = [];
+  let start = 0;
+  for (let i = 1; i <= xy.length; i++) {
+    if (i < xy.length && !points[i][2]) continue;
+    const run = xy.slice(start, i);
+    const d = pathOf(run) + (run.length === 1 ? " l0 0" : "");
+    const xs = run.map(p => p[0]);
+    runs.push({ d, xs, start, area: `${d} L${xs.at(-1)} ${bottom} L${xs[0]} ${bottom}Z` });
+    start = i;
+  }
+  return { runs, d: runs.map(r => r.d).join(" "), area: runs.map(r => r.area).join(" ") };
+}
+
+export function timeCurve(points, x0, x1, y0, y1, lo, hi, bottom = y1) {
+  const first = points[0][0], span = points.at(-1)[0] - first || 1;
+  const xy = points.map(([t, v]) => [x0 + (t - first) / span * (x1 - x0), y1 - (y1 - y0) * (v - lo) / (hi - lo || 1)]);
+  return pathsOf(points, xy, bottom);
+}
+
 let gradients = 0;
 // The fill under a line: the look's --chart-fill-opacity at the top, nothing at the bottom, so the
 // numbers lead and the chart stays calm; `opacity` another top (an Ambient screen tile's soft area).
@@ -156,26 +178,26 @@ export function range(vals, pad = 0.15, min = 0.5) {
 // `levels` {raised, high, base}: the line changes colour by value at those limits, its soft fill
 // stays the base colour, and the stretches where the line passed a limit are patches of colour
 // under it (exceedFill).
-export function spark(svg, vals, color, { lo, hi, limit, label, levels } = {}) {
+export function spark(svg, vals, color, { lo, hi, limit, label, levels, points } = {}) {
   svg.replaceChildren();
   const [W, H] = size(svg);
   if (!W || vals.length === 0) return false;
   [lo, hi] = lo != null && hi != null ? [lo, hi] : range(vals);
   const Y = (v) => H - 2 - ((H - 6) * (v - lo)) / (hi - lo);
-  const d = path(vals, 0, W, 4, H - 2, lo, hi);
+
   if (limit != null && limit > lo && limit < hi) {
     svg.append(el("line", { x1: 0, x2: W, y1: Y(limit), y2: Y(limit), stroke: "var(--faint)", "stroke-dasharray": "3 5" }));
     if (label && H > 70) svg.append(el("text", { x: W, y: Y(limit) - 5, "text-anchor": "end" }, label));
   }
-  if (levels && vals.length === 1) {
+  if (vals.length === 1) {
     svg.append(el("circle", { cx: W - 4, cy: Y(vals[0]), r: 4, fill: color }));
     return true;
   }
   const paint = levels ? levelPaint(svg, Y, { lo, hi, ...levels }) : color;
-  const n = vals.length;
-  const xs = vals.map((_, i) => (n > 1 ? (W * i) / (n - 1) : W));
-  const fills = levels ? exceedFill(svg, xs, vals, d, levels, [W, H]) : [];
-  svg.append(el("path", { d: `${d} L${W} ${H} L0 ${H}Z`, ...fadedFill(svg, levels ? levels.base ?? color : paint, [W, H]) }),
+  const { d, area, runs } = timeCurve(points ?? vals.map((v, i) => [i, v]), 0, W, 4, H - 2, lo, hi, H);
+  const fills = levels ? runs.flatMap(r =>
+    exceedFill(svg, r.xs, vals.slice(r.start, r.start + r.xs.length), r.d, levels, [W, H])) : [];
+  svg.append(el("path", { d: area, ...fadedFill(svg, levels ? levels.base ?? color : paint, [W, H]) }),
     ...fills,
     el("path", { d, class: "ln", fill: "none", stroke: paint }),
     el("circle", { cx: W - 4, cy: Y(vals[vals.length - 1]), r: 4, fill: color }));
