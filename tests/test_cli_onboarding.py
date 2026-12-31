@@ -152,6 +152,18 @@ def test_registered_worktree_with_another_checkouts_git_pointer_conflicts(fresh,
     assert [h["status"] for h in cli(capsys, "homes", "--root", tmp_path)["homes"]] == ["duplicate"] * 2
 
 
+def test_looping_git_backlink_reports_duplicate_homes(fresh, tmp_path, capsys):
+    setup(capsys, fresh)
+    git(fresh, "add", ".")
+    git(fresh, "commit", "-m", "Home")
+    git(tmp_path / "primary", "merge", "--ff-only", "task/setup")
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)
+    metadata = Path(git(fresh, "rev-parse", "--absolute-git-dir"))
+    (metadata / "gitdir").write_text(str(loop / ".git") + "\n")
+    assert [h["status"] for h in cli(capsys, "homes", "--root", tmp_path)["homes"]] == ["duplicate"] * 2
+
+
 def test_copied_git_pointer_does_not_confirm_a_checkout(fresh, tmp_path, capsys):
     setup(capsys, fresh)
     other = tmp_path / "copy"

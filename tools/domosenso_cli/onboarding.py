@@ -70,7 +70,8 @@ def _same_repository(root, rows):
             if marker.is_file() and own.parent != common / "worktrees":
                 return False
             repositories.add(common)
-    except (OSError, ValueError, WorkspaceError, subprocess.SubprocessError):
+    except (OSError, ValueError, RuntimeError, WorkspaceError, subprocess.SubprocessError):
+        # Path.resolve raises RuntimeError on symlink loops before Python 3.13.
         return False
     return len(repositories) == 1
 
