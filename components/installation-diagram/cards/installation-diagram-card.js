@@ -27,6 +27,8 @@ const CSS = `
 .view svg { display: block; width: 100%; height: 100%; }
 .stage { position: relative; display: flex; flex: 1; min-height: 0; }
 .key { position: absolute; bottom: 0; right: 0; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--chip); color: var(--text); font: inherit; font-size: var(--t-sub); cursor: pointer; }
+/* On a phone the diagram scrolls: the button then has its own row, as a block could stand under it in any corner. */
+@media (max-width: 600px) { .stage { flex-direction: column; } .key { position: static; flex: none; align-self: flex-end; margin-top: 8px; } }
 .key:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .legend { display: flex; align-items: center; gap: 12px; padding: 5px 0; color: var(--muted); }
 .legend i { flex: none; width: 24px; height: 24px; font-style: normal; font-size: var(--t-title); line-height: 24px; text-align: center; color: var(--text); }
