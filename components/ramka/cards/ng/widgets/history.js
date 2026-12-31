@@ -219,6 +219,9 @@ export function meanRows(rows, ids) {
   return [...byHour.entries()].sort((a, b) => a[0] - b[0]).map(([t, group]) => ({
     t, mean: group.reduce((s, r) => s + r.mean, 0) / group.length,
     breakAfter: group.every(r => r.breakAfter),
-    plotAt: group.length === 1 ? group[0].plotAt : undefined,
+    // If every room reports a break, the shared outage starts when the last
+    // room drops out. A shared recovery starts with the first room back.
+    plotAt: group.every(r => r.plotAt != null && !!r.breakAfter === !!group[0].breakAfter)
+      ? (group[0].breakAfter ? Math.max : Math.min)(...group.map(r => r.plotAt)) : undefined,
   }));
 }

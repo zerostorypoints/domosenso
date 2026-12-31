@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { highSince } from "./air-data.js";
-import { hourly, hourPoints, clearHistory, MAX_AGE, FAIL_AGE, HOUR } from "./history.js";
+import { hourly, hourPoints, meanRows, clearHistory, MAX_AGE, FAIL_AGE, HOUR } from "./history.js";
 
 beforeEach(() => clearHistory());
 const T = Date.UTC(2026, 11, 6, 20);
@@ -201,6 +201,10 @@ test("two interruptions in one hour stop the line at the first one", async () =>
     : { x:[5,10,20,25].map((m,i) => ({s:i%2 ? "20" : "unknown", lu:at(m)/1000})) } };
   for (const scope of [{starts:{}}, {climate:true, days:7}]) {
     const {x} = await hourly(hass, ["x"], T, scope);
+    const both = meanRows({x,y:x.map(r => ({...r,mean:22}))}, ["x","y"]);
+    assert.equal(both[1].mean, 21);
+    assert.equal(hourPoints(both, null, T)[1][0], at(5));
+    assert.equal(both[1].breakAfter, true);
     assert.equal(x[1].plotAt, at(5));
     assert.equal(x[1].breakAfter, true);
     assert.equal(hourPoints(x, null, T)[2][2], true);
