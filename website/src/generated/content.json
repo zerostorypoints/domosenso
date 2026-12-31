@@ -652,8 +652,8 @@
         "In Home Assistant’s Energy settings, give the bought energy its price entity, then name the cost sensors Home Assistant makes in the input cost and render again. For the list of devices, enter each device’s meter there under Individual devices."
       ],
       "id": "energy",
-      "version": "0.14.3",
-      "sourceCommit": "2f9d1fcaa93cf83b15c674e73c0371e6b0133dd7",
+      "version": "0.15.0",
+      "sourceCommit": "4a9998a4c3de850858adfddda51a8ab838c94a0e",
       "evidencePaths": [
         "components/energy/component.yaml",
         "components/energy/README.md",
