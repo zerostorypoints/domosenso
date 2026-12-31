@@ -1,6 +1,8 @@
 // Where the blocks and lines of a description stand, in the drawing's own units. No DOM.
 const COL = 250, ROW = 120, WIDTH = 202, HEIGHT = 84, LINE = 16, EDGE = 14, APART = 14, LETTERS = 20, WIRE = 16, CONTACT = 17;
 const PHASES = { l1: -1, l2: 0, l3: 1 };
+// A changeover contact: how far its outputs stand below its common point, and beside each other.
+const DROP = 36, SPREAD = 28, STATS = { w: 420, h: 96 };
 
 export function wrap(items = []) {
   const out = [];
@@ -18,12 +20,28 @@ export function wrap(items = []) {
 //  dots: [{x, y}, where three or more wires meet, or wires of a bus turn into a drop]}
 // A line with `wires: true` is drawn as one wire per phase, L1 above or left of L2, L3 below or right of it, so
 // that wires of the same phase meet at a junction; any other line is one wire. An arrow points from `from` to `to`.
-export function layout({ blocks, lines }) {
-  const left = Math.min(...blocks.map((b) => b.at[0])), top = Math.min(...blocks.map((b) => b.at[1]));
+// changeovers: [{id, common: {x, y}, outputs: [{line, x, y}], trunk: one wire}]: a switch with a place is one contact. One wire
+// leads from the block its lines come from to its common point, and each line begins at an output, in the order of where they lead.
+// today: {x, y, w, h} where the day's numbers stand, or null.
+export function layout({ blocks: own, lines: all, switches = {}, today = null }) {
+  const lines = [...all], blocks = [...own], places = [];
+  for (const [id, { at: [c, r] }] of Object.entries(switches)) {
+    const mine = all.map((l, i) => ({ l, i, to: own.find((b) => b.id === l.to)?.at[0] })).filter(({ l }) => l.switch === id);
+    if (!mine.length) continue;
+    const outputs = mine.map(({ l, i, to }) => {
+      const point = `${id} ${i}`, side = Math.sign(to - c);
+      blocks.push({ id: point, kind: "point", at: [c + side * SPREAD / COL, r + DROP / ROW] });
+      lines[i] = { from: point, to: l.to, power: l.power };
+      return { line: i, point };
+    });
+    blocks.push({ id: `${id} common`, kind: "point", at: [c, r] });
+    places.push({ id, outputs, trunk: lines.push({ from: mine[0].l.from, to: `${id} common`, power: mine[0].l.power }) - 1 });
+  }
+  const corners = [...blocks, ...(today ? [today] : [])], left = Math.min(...corners.map((b) => b.at[0])), top = Math.min(...corners.map((b) => b.at[1]));
   const at = ([c, r]) => [EDGE + WIDTH / 2 + (c - left) * COL, EDGE + HEIGHT / 2 + (r - top) * ROW];
   const boxes = Object.fromEntries(blocks.map((b) => {
     const [cx, cy] = at(b.at), items = wrap(b.items);
-    if (b.kind === "junction") return [b.id, { x: cx, y: cy, w: 0, h: 0, cx, cy, items }];
+    if (b.kind === "junction" || b.kind === "point") return [b.id, { x: cx, y: cy, w: 0, h: 0, cx, cy, items }];
     return [b.id, { x: cx - WIDTH / 2, y: cy - HEIGHT / 2, w: WIDTH, h: HEIGHT + Math.max(0, items.length - 1) * LINE, cx, cy, items }];
   }));
 
@@ -43,15 +61,20 @@ export function layout({ blocks, lines }) {
   });
 
   // Lines on the same side of a block run side by side, in the order of where they lead.
-  const sides = {};
+  // The wire at a changeover contact stays under it: the others stand beside that one.
+  const sides = {}, points = new Set(blocks.filter((b) => b.kind === "point").map((b) => b.id));
   roads.forEach(({ l, segments, start, end }, i) => {
     if (l.wires) return;
-    const first = segments[0], last = segments.at(-1);
-    (sides[`${l.from} ${first.vertical} ${first.sign}`] ??= []).push({ i, end: 0, to: end[first.vertical ? 0 : 1] });
-    (sides[`${l.to} ${last.vertical} ${-last.sign}`] ??= []).push({ i, end: 1, to: start[last.vertical ? 0 : 1] });
+    const first = segments[0], last = segments.at(-1), fixed = segments.length === 1 && (points.has(l.from) || points.has(l.to));
+    (sides[`${l.from} ${first.vertical} ${first.sign}`] ??= []).push({ i, end: 0, fixed, to: end[first.vertical ? 0 : 1] });
+    (sides[`${l.to} ${last.vertical} ${-last.sign}`] ??= []).push({ i, end: 1, fixed, to: start[last.vertical ? 0 : 1] });
   });
   const shift = lines.map(() => [0, 0]);
-  for (const side of Object.values(sides)) side.sort((a, b) => a.to - b.to).forEach((s, n) => { shift[s.i][s.end] = (n - (side.length - 1) / 2) * APART; });
+  for (const side of Object.values(sides)) {
+    side.sort((a, b) => a.to - b.to);
+    const still = side.findIndex((s) => s.fixed), middle = still < 0 ? (side.length - 1) / 2 : still;
+    side.forEach((s, n) => { shift[s.i][s.end] = (n - middle) * APART; });
+  }
 
   const path = ({ l, segments }, i, off) => {
     const s = segments.map((x) => ({ ...x, across: x.across + off }));
@@ -96,6 +119,10 @@ export function layout({ blocks, lines }) {
     if (l.wires) e.ways.add(p[0] === q[0]);
   }));
   const dots = Object.values(ends).filter((e) => e.n > 2 || e.ways.size > 1).map(({ x, y }) => ({ x, y }));
-  const all = Object.values(boxes);
-  return { boxes, wires, dots, width: Math.max(...all.map((b) => b.x + b.w), ...paths.flat().map((p) => p[0])) + EDGE, height: Math.max(...all.map((b) => b.y + b.h), ...paths.flat().map((p) => p[1])) + EDGE };
+  const [x, y] = today ? at(today.at) : [];
+  const stats = today && { x: x - WIDTH / 2, y: y - HEIGHT / 2, ...STATS };
+  const spot = (id) => ({ x: boxes[id].cx, y: boxes[id].cy });
+  const changeovers = places.map(({ id, outputs, trunk }) => ({ id, common: spot(`${id} common`), outputs: outputs.map(({ line, point }) => ({ line, ...spot(point) })), trunk: wires[trunk][0] }));
+  const taken = [...Object.values(boxes), ...(stats ? [stats] : [])];
+  return { boxes, wires: wires.slice(0, all.length), dots, changeovers, today: stats, width: Math.max(...taken.map((b) => b.x + b.w), ...paths.flat().map((p) => p[0])) + EDGE, height: Math.max(...taken.map((b) => b.y + b.h), ...paths.flat().map((p) => p[1])) + EDGE };
 }

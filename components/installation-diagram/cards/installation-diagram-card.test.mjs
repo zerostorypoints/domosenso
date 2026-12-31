@@ -2,7 +2,7 @@ import "./testing/dom-env.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "./installation-diagram-card.js";
-import { DIAGRAM, SCENES, statesOf, WIRED } from "./testing/home.mjs";
+import { CHANGEOVER, DAY, DIAGRAM, SCENES, statesOf, WIRED } from "./testing/home.mjs";
 
 function mount(states, lang = "en") {
   const card = document.createElement("installation-diagram-card");
@@ -205,4 +205,24 @@ test("far: larger words by an attribute, and it comes off again", () => {
   assert.equal(card.hasAttribute("data-far"), true);
   card.setConfig({});
   assert.equal(card.hasAttribute("data-far"), false);
+});
+
+test("a changeover contact stands on the inverter in use, or between them", () => {
+  for (const [scene, to, ask] of [["night", "unknown", "?"], ["sun", "hybrid", ""], ["string", "string", ""]]) {
+    const card = mount(statesOf(SCENES[scene], CHANGEOVER)), all = card.shadowRoot.querySelectorAll("[data-changeover]"), trunk = card.shadowRoot.querySelector('[data-trunk="pv"]');
+    assert.deepEqual([all.length, all[0].dataset.position, all[0].querySelector("text").textContent], [1, to, ask], scene);
+    assert.equal(card.shadowRoot.querySelectorAll('[data-contact^="solar"]').length, 0);
+    assert.equal(trunk.hasAttribute("data-dashed"), to === "unknown", scene);
+    assert.equal(trunk.hasAttribute("data-main"), to !== "unknown", scene);
+  }
+});
+
+test("the day: its numbers, and the zones that add up to 100 %", () => {
+  const states = statesOf(SCENES.night, CHANGEOVER), card = mount({ ...states, ...DAY }), today = () => [...card.shadowRoot.querySelectorAll(".today text")].map((e) => e.textContent);
+  assert.deepEqual(today(), ["Used today", "12.4 kWh", "Energy from the grid", "10.0 kWh", "Energy from the sun", "3.2 kWh", "Day 60 % · 6.0 kWh", "Night 40 % · 4.0 kWh"]);
+  const [a, b] = [...card.shadowRoot.querySelectorAll(".part")].map((e) => [Number(e.getAttribute("x")), Number(e.getAttribute("width"))]);
+  assert.ok(Math.abs(a[0] + a[1] - b[0]) < 0.2 && a[1] > b[1]);
+  card.hass = { states: { ...states, ...DAY, "sensor.used": { state: "unavailable", attributes: {} }, "sensor.zones": { state: "0", attributes: { zones: { dear: 0, cheap: 0 } } } }, locale: { language: "en" } };
+  assert.deepEqual([today()[1], today()[6], today()[7]], ["—", "Day —", "Night —"]);
+  assert.equal(mount(statesOf(SCENES.night, WIRED)).shadowRoot.querySelector(".today"), null);
 });
