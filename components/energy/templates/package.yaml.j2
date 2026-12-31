@@ -447,6 +447,68 @@ template:
             {{ [[ tariffs.list | tojson ]] }}
         state: "{{ '[[ tariffs.current ]]' }}"
 [%- endif %]
+[%- if tariffs %]
+[%- set present = tariffs.list | selectattr('id', 'eq', tariffs.current) | first %]
+[%- set by_zone = 'sensor.energy_bought_by_zone_today' %]
+  # What was bought since midnight in each zone of the present tariff. A pass looks back a second: what came until the full
+  # hour is the zone's that ends with it. What came while Home Assistant was off goes to the zone of the first pass after it;
+  # over midnight nobody knows whose day it is, so the new day then begins with the first pass and that part is left out.
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    conditions:
+      # Unavailable: not restored yet, after a reload. A pass now would begin the day again.
+      - condition: template
+        value_template: "{{ not is_state('[[ by_zone ]]', 'unavailable') and states('[[ tariffs.meter.bought ]]') | is_number }}"
+    variables:
+      bought: >-
+        {%- set zones = [[ present.zones | tojson ]] -%}
+        {%- set free = [[ days_off | tojson ]] -%}
+        {%- set t = now() - timedelta(seconds=1) -%}
+[%- if tariffs.clock | default('wall') == 'winter' %]
+        {#- Standard time is the smaller offset of the year, as in cards/lib/tariff.js. -#}
+        {%- set local = t - (t.utcoffset() - [t.replace(month=1, day=15).utcoffset(), t.replace(month=7, day=15).utcoffset()] | min) -%}
+[%- else %]
+        {%- set local = t -%}
+[%- endif %]
+        {#- Easter Sunday, the anonymous Gregorian algorithm. -#}
+        {%- set a, b, c = local.year % 19, local.year // 100, local.year % 100 -%}
+        {%- set h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30 -%}
+        {%- set l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7 -%}
+        {%- set n = h + l - 7 * ((a + 11 * h + 22 * l) // 451) + 114 -%}
+        {%- set easter = local.date().replace(month=n // 31, day=n % 31 + 1) -%}
+        {%- set kind = 'holiday' if local.strftime('%m-%d') in free.dates or (local.date() - easter).days in free.easter_days
+            else 'sunday' if local.isoweekday() == 7 else 'saturday' if local.isoweekday() == 6 else 'working' -%}
+        {%- set ns = namespace(zone=none, kwh={}) -%}
+        {%- for z in zones -%}
+        {%- set within = namespace(hour=z.hours is not defined) -%}
+        {%- for span in z.hours | default([]) if span[0] <= local.hour < span[1] -%}{%- set within.hour = true -%}{%- endfor -%}
+        {%- if ns.zone is none and within.hour and (z.days is not defined or kind in z.days) and (z.months is not defined or local.month in z.months) -%}{%- set ns.zone = z.id -%}{%- endif -%}
+        {%- endfor -%}
+        {%- set total = states('[[ tariffs.meter.bought ]]') | float * {'Wh': 0.001, 'MWh': 1000}.get(state_attr('[[ tariffs.meter.bought ]]', 'unit_of_measurement'), 1) -%}
+        {%- set last = state_attr('[[ by_zone ]]', 'total') -%}
+        {#- A meter that starts may say 0 for a moment: the pass counts nothing and keeps what it knew. -#}
+        {%- set total = last if last is not none and last > 0 and total == 0 else total -%}
+        {%- set day = t.date().isoformat() -%}
+        {%- set follows = state_attr('[[ by_zone ]]', 'day') == day or (t.hour == 0 and t.minute == 0) -%}
+        {%- set before = (state_attr('[[ by_zone ]]', 'zones') or {}) if state_attr('[[ by_zone ]]', 'day') == day else {} -%}
+        {%- set more = [0, total - (last if last is not none and follows else total)] | max -%}
+        {%- for z in zones if z.id not in ns.kwh -%}
+        {%- set ns.kwh = dict(ns.kwh, **{z.id: (before.get(z.id, 0) + (more if z.id == ns.zone else 0)) | round(4)}) -%}
+        {%- endfor -%}
+        {{ {'zones': ns.kwh, 'zone': ns.zone, 'day': day, 'total': total | round(4)} }}
+    sensor:
+[[ head('bought_by_zone_today', 'Energy bought by zone today', 'measured') ]]
+          tariff: [[ present.id ]]
+          zones: "{{ bought.zones }}"
+          zone: "{{ bought.zone }}"
+          day: "{{ bought.day }}"
+          total: "{{ bought.total }}"
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: "{{ bought.zones.values() | sum | round(3) }}"
+[%- endif %]
 [%- if appliances %]
 [%- set watched = [] -%]
 [%- for a in appliances -%]

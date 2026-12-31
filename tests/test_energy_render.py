@@ -831,3 +831,74 @@ def test_what_the_battery_takes(tmp_path):
     s, _ = sensors(pkg)["sensor.energy_battery_charge_power"]
     assert (s["device_class"], s["state_class"], s["unit_of_measurement"]) == ("power", "measurement", "W")
     assert "sensor.energy_battery_charge_power" not in sensors(render(tmp_path, power={"solar": "sensor.sun", "grid": "sensor.grid"}))
+
+
+# ---- What was bought in each zone since midnight.
+ZONES = "sensor.energy_bought_by_zone_today"
+
+
+def zone_pass(pkg, now, meter, before=None):
+    """One pass, as Home Assistant keeps it: (state, attributes)."""
+    sensor, block = sensors(pkg)[ZONES]
+    states = {"sensor.meter_in": (str(meter), {"unit_of_measurement": "kWh"}), **({ZONES: before} if before else {})}
+    if any(evaluate(c["value_template"], states, now=now) != "True" for c in block["conditions"]):
+        return before
+    bought = native(evaluate(block["variables"]["bought"], states, now=now))
+    return evaluate(sensor["state"], states, now=now, bought=bought), {k: native(evaluate(v, states, now=now, bought=bought)) for k, v in sensor["attributes"].items()}
+
+
+def at(*moment):
+    return datetime(*moment, tzinfo=ZONE)
+
+
+def test_each_zone_takes_what_came_in_its_hours(tmp_path):
+    pkg = with_tariffs(tmp_path)
+    said = zone_pass(pkg, at(2026, 12, 30, 5, 59), 100)
+    assert said[1]["zones"] == {"dear": 0, "cheap": 0}, "the first pass only reads the meter"
+    said = zone_pass(pkg, at(2026, 12, 30, 6, 0), 101, said)
+    assert said[1]["zones"] == {"dear": 0, "cheap": 1}, "what came until the full hour is the ending zone's"
+    said = zone_pass(pkg, at(2026, 12, 30, 6, 1), 101.5, said)
+    said = zone_pass(pkg, at(2026, 12, 30, 21, 1), 101.75, said)
+    assert (float(said[0]), said[1]["zones"], said[1]["zone"]) == (1.75, {"dear": 0.5, "cheap": 1.25}, "cheap")
+    said = zone_pass(pkg, at(2026, 12, 31, 0, 0), 102, said)
+    assert said[1]["zones"]["cheap"] == 1.5, "the last minute belongs to the day before"
+    assert zone_pass(pkg, at(2026, 12, 31, 0, 1), 102.1, said)[1]["zones"] == {"dear": 0, "cheap": 0.1}
+
+
+def test_a_silent_or_new_meter_and_a_reload_do_no_harm(tmp_path):
+    pkg = with_tariffs(tmp_path)
+    said = zone_pass(pkg, at(2026, 12, 30, 7, 1), 101, zone_pass(pkg, at(2026, 12, 30, 7, 0), 100))
+    assert zone_pass(pkg, at(2026, 12, 30, 7, 2), "unavailable", said) == said
+    assert zone_pass(pkg, at(2026, 12, 30, 7, 2), 3, said)[1]["zones"]["dear"] == 1
+    gone = ("unavailable", {})
+    assert zone_pass(pkg, at(2026, 12, 30, 7, 2), 102, gone) == gone
+
+
+def test_a_false_zero_of_the_meter_adds_nothing(tmp_path):
+    pkg = with_tariffs(tmp_path)
+    said = zone_pass(pkg, at(2026, 12, 30, 7, 1), 20001, zone_pass(pkg, at(2026, 12, 30, 7, 0), 20000))
+    said = zone_pass(pkg, at(2026, 12, 30, 7, 2), 0, said)
+    assert zone_pass(pkg, at(2026, 12, 30, 7, 3), 20001.5, said)[1]["zones"] == {"dear": 1.5, "cheap": 0}
+
+
+def test_a_gap_over_midnight_is_not_counted_as_today(tmp_path):
+    pkg = with_tariffs(tmp_path)
+    said = zone_pass(pkg, at(2026, 12, 29, 22, 1), 101, zone_pass(pkg, at(2026, 12, 29, 22, 0), 100))
+    said = zone_pass(pkg, at(2026, 12, 30, 7, 0), 109, said)
+    assert said[1]["zones"] == {"dear": 0, "cheap": 0}
+    assert zone_pass(pkg, at(2026, 12, 30, 7, 1), 109.5, said)[1]["zones"] == {"dear": 0.5, "cheap": 0}
+
+
+@pytest.mark.parametrize("moment, zone", [
+    ((2026, 12, 30, 12), "dear"), ((2026, 12, 26, 12), "cheap"), ((2026, 12, 27, 12), "cheap"),
+    ((2026, 11, 11, 12), "cheap"), ((2026, 4, 6, 12), "cheap"), ((2026, 6, 4, 12), "cheap"), ((2026, 6, 5, 12), "dear"),
+])
+def test_free_days_are_the_last_zones(tmp_path, moment, zone):
+    pkg = with_tariffs(tmp_path, holidays={"dates": ["11-11"], "easter_days": [1, 60]})
+    assert zone_pass(pkg, at(*moment, 30), 1)[1]["zone"] == zone
+
+
+@pytest.mark.parametrize("clock, zone", [("wall", "dear"), ("winter", "cheap")])
+def test_a_meter_that_keeps_winter_time_changes_an_hour_later_in_summer(tmp_path, clock, zone):
+    assert zone_pass(with_tariffs(tmp_path, clock=clock), at(2026, 7, 1, 6, 30), 1)[1]["zone"] == zone
+    assert zone_pass(with_tariffs(tmp_path, clock=clock), at(2026, 12, 30, 6, 30), 1)[1]["zone"] == "dear"

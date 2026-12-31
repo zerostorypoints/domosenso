@@ -203,6 +203,7 @@
       "sold": "Heute eingespeist",
       "cost": "Kosten heute",
       "total_grid": "Zähler: bezogen / eingespeist",
+      "produced": "Heute von den Modulen erzeugt",
       "given": "Heute geliefert",
       "from_solar": "von der Sonne",
       "from_battery": "aus der Batterie",

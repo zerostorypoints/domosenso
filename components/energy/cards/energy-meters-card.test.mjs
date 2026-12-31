@@ -28,6 +28,12 @@ test("each meter shows its power, its day and its own readings", () => {
   assert.deepEqual(active(card), ["grid"]);
 });
 
+test("what the panels made stands above what the green meter gave; a home without that counter has no such row", () => {
+  const card = mountCard("energy-meters-card", home({ "sensor.energy_solar_today": state(3.2, KWH) }));
+  assert.match(tile(card, "green"), /Made by the panels today 3\.2 kWh Given today 8\.0 kWh/);
+  assert.doesNotMatch(tile(mountCard("energy-meters-card", home({ "sensor.energy_solar_today": undefined })), "green"), /panels/);
+});
+
 test("what else a meter reads stands by phase as on its display; a missing reading is a dash", () => {
   const u = (v, unit) => state(v, { unit_of_measurement: unit }), three = (k) => [1, 2, 3].map((i) => `sensor.${k}${i}`);
   const grid = { ...refs.grid, currents: three("a"), apparent: three("va"), reactive: three("var"), factors: three("pf"), apparent_total: "sensor.va", reactive_total: "sensor.var", factor_total: "sensor.pf",
