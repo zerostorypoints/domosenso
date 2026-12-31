@@ -105,3 +105,17 @@ test("failed contact history retries even when the last plotted reading is fixed
     assert.equal(calls, delay < 30000 ? 1 : 2);
   }
 });
+
+test("an earlier Air endpoint cannot hide a later window closure on Climate", async () => {
+  const {ctx, start, end} = fixture();
+  ctx.now = () => new Date(end);
+  ctx.hass.callWS = async q => ({ [contact]: [
+    {s:"on",lu:start/1000}, {s:"off",lu:(end-100000)/1000},
+  ].filter(row => row.lu*1000 <= Date.parse(q.end_time)) });
+  for (const until of [end-200000,end]) {
+    const svg = hostOf();
+    drawBands(svg, hostOf(), ctx, pairs, pairs[0].measurement, start, until, 1);
+    await tick();
+    assert.equal(parseFloat(svg.querySelector("rect").getAttribute("width")), until === end ? 90 : 100);
+  }
+});

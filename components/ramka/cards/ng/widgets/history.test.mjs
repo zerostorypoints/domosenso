@@ -176,3 +176,20 @@ for (const failure of ["5minute", "hour"]) {
     }
   });
 }
+
+test("weekly Climate applies fresh outages to cached rows when statistics fail", async () => {
+  let offline = false;
+  const hass = { states:{}, callWS: async q => {
+    if (q.period) {
+      if (offline) throw Error("statistics offline");
+      return { x:[3,2,1].map(n => ({ start:T-n*HOUR, mean:20 })) };
+    }
+    return offline ? { x:[{s:"unknown",lu:(T-2*HOUR)/1000}, {s:"20",lu:(T-HOUR)/1000}] } : {};
+  }};
+  const read = now => hourly(hass, ["x"], now, {climate:true, days:7});
+  assert.equal((await read(T)).x.length, 3);
+  offline = true;
+  const {x} = await read(T+MAX_AGE);
+  assert.deepEqual(x.map(r => r.t), [T-3*HOUR,T-HOUR]);
+  assert.equal(x[0].breakAfter, true);
+});

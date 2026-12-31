@@ -6,18 +6,20 @@ import { FAIL_AGE, HOUR, sessionCache } from "./history.js";
 
 const sessions = new WeakMap(), requests = new WeakMap();
 
-function contacts(hass, sources, end, days, now) {
+// Shared by charts whose last measurements can differ. Read the contact
+// through the present and clip the intervals separately for each plot.
+function contacts(hass, sources, days, now) {
   const cache = sessionCache(sessions, hass, now);
   const live = sources.map(id => hass.states?.[id]);
   const key = JSON.stringify([days, sources, live.map(s => [s?.state, s?.last_changed])]);
   const hit = cache.get(key);
   if (hit && (!hit.failed || now - hit.at < FAIL_AGE)) return hit.promise;
   const entry = { at: now };
-  entry.promise = historyRowsOf(hass, sources, end - days * 24 * HOUR, end).then(rows => {
+  entry.promise = historyRowsOf(hass, sources, now - days * 24 * HOUR, now).then(rows => {
     // Recorder can lag the state change. Keep the known transition, even for an outage.
     sources.forEach((id, i) => {
       const t = Date.parse(live[i]?.last_changed);
-      if (t <= end && t > (rows[id].at(-1)?.t ?? -Infinity)) {
+      if (t <= now && t > (rows[id].at(-1)?.t ?? -Infinity)) {
         rows[id].push({ t, s: live[i].state });
         entry.failed = true;
       }
@@ -37,7 +39,7 @@ export function drawBands(svg, label, ctx, events, id, start, end, days) {
   if (!svg || pair?.display !== "bands" || !(end > start) || !pair.sources.every(k => ctx.hass.states?.[k])) return;
   const request = {};
   requests.set(label, request);
-  contacts(ctx.hass, pair.sources, end, days, Number(ctx.now?.() ?? Date.now())).then(rows => {
+  contacts(ctx.hass, pair.sources, days, Number(ctx.now?.() ?? Date.now())).then(rows => {
     if (!rows || requests.get(label) !== request) return;
     const open = eventIntervals(pair, rows, start, end).filter(i => i.state === "open");
     if (!open.length) return;
